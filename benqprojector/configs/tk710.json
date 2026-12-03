@@ -93,6 +93,36 @@
 		"rc",
 		"fc"
 	],
+	"unconfirmed_commands": [
+		"hkeystone",
+		"vkeystone"
+	],
+	"value_ranges": {
+		"bri": [
+			0,
+			100
+		],
+		"con": [
+			0,
+			100
+		],
+		"hdrbri": [
+			-2,
+			2
+		],
+		"hkeystone": [
+			-30,
+			30
+		],
+		"sharp": [
+			0,
+			15
+		],
+		"vkeystone": [
+			-30,
+			30
+		]
+	},
 	"video_sources": [
 		"hdmi",
 		"hdmi2"
