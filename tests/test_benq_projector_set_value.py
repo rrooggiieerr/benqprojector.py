@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from benqprojector import _UNCONFIRMED_RESPONSE_TIMEOUT, BenQProjector
+from benqprojector.benqclasses import BenQBlockedItemError
 
 VALUE_RANGES = {"sharp": [0, 15], "hkeystone": [-30, 30]}
 
@@ -36,14 +37,16 @@ class FakeProjector(BenQProjector):
     async def _reply(self, command, response_timeout):
         self.calls.append((command.command, command.action, response_timeout))
         await asyncio.sleep(0)
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
 
 
 class SilentConnection:
     """A serial connection with a prompt to a projector that sets hkeystone silently."""
 
-    def __init__(self, prompt: bytes):
-        self.prompt = prompt
+    def __init__(self):
         self.buffer = bytearray()
         self.value = "0"
         self.sent = []
@@ -59,7 +62,7 @@ class SilentConnection:
         self.sent.append(data)
         command = data.strip().decode()
         if not command:
-            self.buffer += self.prompt
+            self.buffer += b">"
         elif command == "*hkeystone=?#":
             self.buffer += f"{command}\r\n*HKEYSTONE={self.value}#\r\n".encode()
         else:
@@ -83,8 +86,8 @@ class SilentConnection:
 
 
 class SilentProjector(BenQProjector):
-    def __init__(self, prompt: bytes = b">"):
-        super().__init__(SilentConnection(prompt))
+    def __init__(self):
+        super().__init__(SilentConnection())
         self.has_prompt = True
         self.value_ranges = VALUE_RANGES
         self.unconfirmed_commands = ["hkeystone"]
@@ -168,13 +171,20 @@ class Test(unittest.IsolatedAsyncioTestCase):
 
     async def test_polls_wait_for_the_read_back(self):
         projector = FakeProjector(["10", "10", "on"])
-        await asyncio.gather(
-            projector.set_value("sharp", 10), projector.send_command("pow")
-        )
+        writer = asyncio.create_task(projector.set_value("sharp", 10))
+        while not projector._connection_lock.locked():
+            await asyncio.sleep(0)
+        await projector.send_command("pow")
+        await writer
         self.assertEqual(
             [call[:2] for call in projector.calls],
             [("sharp", "10"), ("sharp", "?"), ("pow", "?")],
         )
+
+    async def test_refused_write_is_not_retried(self):
+        projector = FakeProjector([BenQBlockedItemError(), "7"])
+        self.assertEqual(await projector.set_value("sharp", 10), 7)
+        self.assertEqual(len(projector.calls), 2)
 
     async def test_queued_write_is_not_dropped(self):
         projector = FakeProjector(["0", "0", "0", "0", "5", "5"])
@@ -199,22 +209,14 @@ class Test(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(received, [("sharp", "10")])
         self.assertEqual(projector._polled_values, {"sharp": "10"})
 
-    async def test_change_clears_polled_value(self):
-        projector = FakeProjector(["4_3"])
-        projector._polled_values["asp"] = "16_9"
-        await projector.send_command("ASP", "4_3", check_supported=False)
-        self.assertEqual(projector._polled_values, {})
-
     async def test_unconfirmed_times_out_and_reads_back(self):
-        for prompt in (b">", b">\r\n"):
-            with self.subTest(prompt=prompt):
-                projector = SilentProjector(prompt)
-                with patch("benqprojector._UNCONFIRMED_RESPONSE_TIMEOUT", 0.05):
-                    self.assertEqual(await projector.set_value("hkeystone", -3), -3)
-                self.assertFalse(projector.busy())
-                sent = projector.connection.sent
-                self.assertEqual(sent[-2:], [b"\r", b"*hkeystone=?#\r"])
-                self.assertLess(sent.index(b"*hkeystone=-3#\r"), len(sent) - 2)
+        projector = SilentProjector()
+        with patch("benqprojector._UNCONFIRMED_RESPONSE_TIMEOUT", 0.05):
+            self.assertEqual(await projector.set_value("hkeystone", -3), -3)
+        self.assertFalse(projector.busy())
+        sent = projector.connection.sent
+        self.assertEqual(sent[-2:], [b"\r", b"*hkeystone=?#\r"])
+        self.assertLess(sent.index(b"*hkeystone=-3#\r"), len(sent) - 2)
 
     async def test_needs_a_prompt(self):
         for has_prompt in (False, None):

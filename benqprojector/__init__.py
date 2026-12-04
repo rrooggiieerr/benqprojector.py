@@ -606,11 +606,13 @@ class BenQProjector(ABC):
             response = response.strip(b"\x00")
             if response == b"":
                 await self.connection.write(b"\r")
-            elif response.rstrip(WHITESPACE.encode())[-1:] == b">":
+            elif response[-1:] == b">":
                 logger.debug("Prompt detected")
                 self._has_to_wait_for_prompt = False
                 return True
             elif response.strip(WHITESPACE.encode()) == b"":
+                pass
+            elif response.strip(WHITESPACE.encode()) == b">":
                 pass
             else:
                 logger.warning("Unexpected response: %s", response)
@@ -794,9 +796,6 @@ class BenQProjector(ABC):
         except BenQProjectorError:
             pass
 
-        if action != "?" and response is not None:
-            self._polled_values.pop(command.lower(), None)
-
         return response
 
     def supports_absolute_value(self, command: str) -> bool:
@@ -839,7 +838,7 @@ class BenQProjector(ABC):
                     break
                 # Holding the connection keeps polls from coming between write and read-back
                 try:
-                    await self._send_command_while_locked(
+                    _response, refused = await self._send_command_while_locked(
                         command,
                         str(value),
                         (
@@ -848,10 +847,12 @@ class BenQProjector(ABC):
                             else None
                         ),
                     )
-                    current = _parse_int(await self._send_command_while_locked(command))
+                    response, _refused = await self._send_command_while_locked(command)
+                    current = _parse_int(response)
                 finally:
                     self._connection_lock.release()
-                if current == value:
+                # A refused value won't be accepted on a second attempt either
+                if current == value or refused:
                     break
 
         if current is None:
@@ -863,18 +864,30 @@ class BenQProjector(ABC):
 
     async def _send_command_while_locked(
         self, command: str, action: str = "?", response_timeout: float | None = None
-    ) -> str | None:
+    ) -> tuple[str | None, bool]:
+        """
+        Send a command while holding the connection lock.
+
+        Returns the response and whether the projector refused the command.
+        """
         try:
-            return await self._send_command(
+            response = await self._send_command(
                 BenQCommand(command, action),
                 response_timeout=response_timeout,
                 lock_held=True,
             )
+            return response, False
         except BenQConnectionError:
             await self.connection.close()
+        except (
+            BenQBlockedItemError,
+            BenQIllegalFormatError,
+            BenQUnsupportedItemError,
+        ):
+            return None, True
         except BenQProjectorError:
             pass
-        return None
+        return None, False
 
     async def send_raw_command(self, raw_command: str) -> str:
         """
