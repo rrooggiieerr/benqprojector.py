@@ -12,6 +12,8 @@ Some models don't echo the command, like the **X3000i** which returns an empty l
 
 The **W1100** echos the `*bri=?#` command twice while echoing the other commands once, as it should.
 
+The **TK710** echoes commands in standby, but not once the lamp is on.
+
 ## Invalid command response
 
 Some models don't follow the `*<key>=<value>#` response format for all commands or the format differs if the projector is on versus off. For instance the **W1110** returns `DIRECTPOWER=OFF#` instead of `*DIRECTPOWER=OFF#` when the projector is off but the expected `*DIRECTPOWER=ON#` if the projector is on.
@@ -29,6 +31,10 @@ Some projectors only return the model name without the modelname command prefixe
 The `modelname` command on the **W700** does not contain a newline between the command echo and the actual response when the projector is off. The response is `>*modelname=?#w700`
 
 The **W2000** returns a different modelname when the projector is turned off then when the projector is turned on. I returns `W1110` when turned off and `W2000` when turned on.
+
+## Unanswered values
+
+The **TK710** applies an absolute keystone value like `*hkeystone=-3#` but answers it with an empty line only, while it answers the steps `*hkeystone=+#` and `*hkeystone=-#`.
 
 ## Miscellaneous 
 
