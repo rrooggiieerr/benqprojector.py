@@ -40,6 +40,6 @@ the **W1110** uses the `menu_positions` value `cen` to position the menu in the 
 
 Most projectors only accept `+` and `-` for numeric settings like `bri` or `sharp`. The **TK710** also accepts an absolute value, like `*sharp=10#`. Model files list such commands and their ranges under `value_ranges`.
 
-The **TK710** applies `hkeystone` and `vkeystone` without a response, so the library waits one second for a response before it reads the value back. Waiting for the prompt clears a late response first. Model files list such commands under `unconfirmed_commands`.
+The **TK710** applies an absolute `hkeystone` or `vkeystone` value without a response, while `+` and `-` are answered, so for an absolute value the library waits one second for a response before it reads the value back. Waiting for the prompt clears a late response first. Model files list such commands under `unconfirmed_commands`.
 
 Without a command prompt a late or echoed response can't be told apart from the read-back, so `set_value` only works on connections with a prompt; `supports_absolute_value` tells whether it does.
