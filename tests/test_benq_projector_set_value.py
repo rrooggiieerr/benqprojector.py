@@ -44,12 +44,19 @@ class FakeProjector(BenQProjector):
 
 
 class SilentConnection:
-    """A serial connection with a prompt to a projector that sets hkeystone silently."""
+    """
+    Behaves like a TK710 through a serial to network bridge.
+
+    It needs a prompt before every command, doesn't echo, ignores a command without a
+    prompt, answers a second carriage return with Illegal format and sets an absolute
+    hkeystone value without a response.
+    """
 
     def __init__(self):
         self.buffer = bytearray()
         self.value = "0"
         self.sent = []
+        self.at_prompt = False
 
     def is_open(self):
         return True
@@ -62,11 +69,15 @@ class SilentConnection:
         self.sent.append(data)
         command = data.strip().decode()
         if not command:
-            self.buffer += b">"
-        elif command == "*hkeystone=?#":
-            self.buffer += f"{command}\r\n*HKEYSTONE={self.value}#\r\n".encode()
-        else:
-            self.value = command.removeprefix("*hkeystone=").removesuffix("#")
+            self.buffer += b"\r\n*Illegal format#\r\n" if self.at_prompt else b">"
+            self.at_prompt = not self.at_prompt
+        elif self.at_prompt:
+            self.at_prompt = False
+            if command == "*hkeystone=?#":
+                self.buffer += f"\r\n*HKEYSTONE={self.value}#\r\n".encode()
+            else:
+                self.value = command.removeprefix("*hkeystone=").removesuffix("#")
+                self.buffer += b"\r\n"
         return len(data)
 
     async def read(self, size: int = 1) -> bytes:
@@ -114,7 +125,7 @@ class Test(unittest.IsolatedAsyncioTestCase):
             projector.calls,
             [
                 ("hkeystone", "-3", _UNCONFIRMED_RESPONSE_TIMEOUT),
-                ("hkeystone", "?", None),
+                ("hkeystone", "?", _UNCONFIRMED_RESPONSE_TIMEOUT),
             ],
         )
 

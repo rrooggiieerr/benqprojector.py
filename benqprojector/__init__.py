@@ -116,8 +116,6 @@ class BenQProjector(ABC):
     lamp_modes = None
     threed_modes = None  # 3D modes
     menu_positions = None
-    value_ranges: dict[str, list[int]] = {}
-    unconfirmed_commands: list[str] = []
 
     # Current modes
     video_source = None
@@ -179,6 +177,8 @@ class BenQProjector(ABC):
 
         self._connection_lock = asyncio.Lock()
         self._set_value_lock = asyncio.Lock()
+        self.value_ranges: dict[str, list[int]] = {}
+        self.unconfirmed_commands: list[str] = []
         self._polled_values = {}
         self._listeners = []
         self._listener_commands = []
@@ -824,6 +824,12 @@ class BenQProjector(ABC):
             logger.warning("Command %s does not take the value %s", command, value)
             return None
 
+        # Keeps a write and its read-back within the lock wait of other commands
+        response_timeout = (
+            _UNCONFIRMED_RESPONSE_TIMEOUT
+            if command in self.unconfirmed_commands
+            else None
+        )
         current = None
         async with self._set_value_lock:
             for _attempt in range(2):
@@ -839,15 +845,11 @@ class BenQProjector(ABC):
                 # Holding the connection keeps polls from coming between write and read-back
                 try:
                     _response, refused = await self._send_command_while_locked(
-                        command,
-                        str(value),
-                        (
-                            _UNCONFIRMED_RESPONSE_TIMEOUT
-                            if command in self.unconfirmed_commands
-                            else None
-                        ),
+                        command, str(value), response_timeout
                     )
-                    response, _refused = await self._send_command_while_locked(command)
+                    response, _refused = await self._send_command_while_locked(
+                        command, response_timeout=response_timeout
+                    )
                     current = _parse_int(response)
                 finally:
                     self._connection_lock.release()
@@ -877,8 +879,6 @@ class BenQProjector(ABC):
                 lock_held=True,
             )
             return response, False
-        except BenQConnectionError:
-            await self.connection.close()
         except (
             BenQBlockedItemError,
             BenQIllegalFormatError,
