@@ -6,7 +6,7 @@ import asyncio
 import unittest
 from unittest.mock import Mock, patch
 
-from benqprojector import _UNCONFIRMED_RESPONSE_TIMEOUT, BenQProjector
+from benqprojector import _SET_VALUE_RESPONSE_TIMEOUT, BenQProjector
 from benqprojector.benqclasses import BenQBlockedItemError
 
 VALUE_RANGES = {"sharp": [0, 15], "hkeystone": [-30, 30]}
@@ -17,7 +17,6 @@ class FakeProjector(BenQProjector):
         super().__init__(Mock())
         self.has_prompt = True
         self.value_ranges = VALUE_RANGES
-        self.unconfirmed_commands = ["hkeystone"]
         self.replies = replies
         self.calls = []
 
@@ -101,7 +100,6 @@ class SilentProjector(BenQProjector):
         super().__init__(SilentConnection())
         self.has_prompt = True
         self.value_ranges = VALUE_RANGES
-        self.unconfirmed_commands = ["hkeystone"]
 
     async def _connect(self) -> bool:
         return True
@@ -111,21 +109,27 @@ class Test(unittest.IsolatedAsyncioTestCase):
     async def test_confirmed_and_read_back(self):
         projector = FakeProjector(["10", "10"])
         self.assertEqual(await projector.set_value("sharp", 10), 10)
-        self.assertEqual(projector.calls, [("sharp", "10", None), ("sharp", "?", None)])
+        self.assertEqual(
+            projector.calls,
+            [
+                ("sharp", "10", _SET_VALUE_RESPONSE_TIMEOUT),
+                ("sharp", "?", _SET_VALUE_RESPONSE_TIMEOUT),
+            ],
+        )
 
     async def test_echo_is_not_trusted(self):
         projector = FakeProjector(["10", "7", "10", "7"])
         self.assertEqual(await projector.set_value("sharp", 10), 7)
         self.assertEqual(len(projector.calls), 4)
 
-    async def test_unconfirmed_waits_briefly(self):
+    async def test_responses_are_awaited_briefly(self):
         projector = FakeProjector([None, "-3"])
         self.assertEqual(await projector.set_value("hkeystone", -3), -3)
         self.assertEqual(
             projector.calls,
             [
-                ("hkeystone", "-3", _UNCONFIRMED_RESPONSE_TIMEOUT),
-                ("hkeystone", "?", _UNCONFIRMED_RESPONSE_TIMEOUT),
+                ("hkeystone", "-3", _SET_VALUE_RESPONSE_TIMEOUT),
+                ("hkeystone", "?", _SET_VALUE_RESPONSE_TIMEOUT),
             ],
         )
 
@@ -199,7 +203,7 @@ class Test(unittest.IsolatedAsyncioTestCase):
 
     async def test_queued_write_is_not_dropped(self):
         projector = FakeProjector(["0", "0", "0", "0", "5", "5"])
-        with patch("benqprojector._UNCONFIRMED_LOCK_TIMEOUT", 0.01):
+        with patch("benqprojector._SET_VALUE_LOCK_TIMEOUT", 0.01):
             results = await asyncio.gather(
                 projector.set_value("hkeystone", -3), projector.set_value("sharp", 5)
             )
@@ -207,8 +211,8 @@ class Test(unittest.IsolatedAsyncioTestCase):
 
     async def test_lock_timeout(self):
         projector = FakeProjector([])
-        self.assertEqual(projector._connection_lock_timeout, 3)
-        projector.unconfirmed_commands = []
+        self.assertEqual(projector._connection_lock_timeout, 5)
+        projector.value_ranges = {}
         self.assertEqual(projector._connection_lock_timeout, 1)
 
     async def test_listeners_get_the_confirmed_value(self):
@@ -220,9 +224,9 @@ class Test(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(received, [("sharp", "10")])
         self.assertEqual(projector._polled_values, {"sharp": "10"})
 
-    async def test_unconfirmed_times_out_and_reads_back(self):
+    async def test_silent_write_times_out_and_reads_back(self):
         projector = SilentProjector()
-        with patch("benqprojector._UNCONFIRMED_RESPONSE_TIMEOUT", 0.05):
+        with patch("benqprojector._SET_VALUE_RESPONSE_TIMEOUT", 0.05):
             self.assertEqual(await projector.set_value("hkeystone", -3), -3)
         self.assertFalse(projector.busy())
         sent = projector.connection.sent

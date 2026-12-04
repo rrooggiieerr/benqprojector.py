@@ -93,10 +93,6 @@
 		"rc",
 		"fc"
 	],
-	"unconfirmed_commands": [
-		"hkeystone",
-		"vkeystone"
-	],
 	"value_ranges": {
 		"bri": [
 			0,
