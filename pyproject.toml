@@ -365,6 +365,7 @@ testpaths = ["tests"]
 addopts = ["--strict-markers"]
 markers = [
     "hardware: needs a real BenQ projector, skipped unless pytest is run with --hardware",
+    "simulated_projector: changes the simulated projector of a test",
 ]
 log_level = "DEBUG"
 log_format = "%(asctime)s %(levelname)-8s %(filename)s:%(lineno)d %(message)s"

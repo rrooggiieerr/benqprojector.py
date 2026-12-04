@@ -12,6 +12,8 @@ Some models don't echo the command, like the **X3000i** which returns an empty l
 
 The **W1100** echos the `*bri=?#` command twice while echoing the other commands once, as it should.
 
+The **TK710** echoes commands in standby. With the lamp on it echoes a command sent after its previous answer, but not one sent after the prompt that answered a separate empty line.
+
 ## Invalid command response
 
 Some models don't follow the `*<key>=<value>#` response format for all commands or the format differs if the projector is on versus off. For instance the **W1110** returns `DIRECTPOWER=OFF#` instead of `*DIRECTPOWER=OFF#` when the projector is off but the expected `*DIRECTPOWER=ON#` if the projector is on.
@@ -30,7 +32,13 @@ The `modelname` command on the **W700** does not contain a newline between the c
 
 The **W2000** returns a different modelname when the projector is turned off then when the projector is turned on. I returns `W1110` when turned off and `W2000` when turned on.
 
+## Unanswered values
+
+The **TK710** applies an absolute keystone value like `*hkeystone=-3#` but answers it with an empty line only, while it answers the steps `*hkeystone=+#` and `*hkeystone=-#`.
+
 ## Miscellaneous 
+
+The **TK710** answers picture settings like `*appmod=?#` with `*Block item#` for about 4.5 s after switching the source, until it has the picture again.
 
 The **W1100** `ltim`, `bri`, `con`, `color` and `sharp` command response does include spaces and does not end with `#`. `*LTIM= 1383` returns instead of the expected `*LTIM=1383#`. Similar for the other commands.
 
