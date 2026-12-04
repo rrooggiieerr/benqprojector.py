@@ -240,6 +240,7 @@ _NUMBER_COMMANDS = {
     "ggain",
     "goffset",
     "hdrbri",
+    "hkeystone",
     "ltim",
     "ltim2",
     "rgain",

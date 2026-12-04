@@ -14,6 +14,8 @@ Some models don't echo the command, like the **X3000i** which returns an empty l
 
 The **W1100** echos the `*bri=?#` command twice while echoing the other commands once, as it should ([lib#5](https://github.com/rrooggiieerr/benqprojector.py/issues/5)).
 
+The **TK710** echoes commands in standby. With the lamp on it echoes a command sent after its previous answer, but not one sent after the prompt that answered a separate empty line.
+
 ## Line endings
 
 The line endings differ between models, for this reason a response line ends with either `#` or `\n`:
@@ -53,7 +55,13 @@ In standby some projectors block commands which work when on, the **W4100i** eve
 
 Switching takes time and isn't always reported right away. The **W2700** still reports `*POW=ON#` for a while after `*pow=off#` ([ha#67](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/67)), the **W4100i** needs `*pow=off#` twice, as the projector asks for a confirmation ([ha#64](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/64)).
 
+## Unanswered values
+
+The **TK710** applies an absolute keystone value like `*hkeystone=-3#` but answers it with an empty line only, while it answers the steps `*hkeystone=+#` and `*hkeystone=-#`.
+
 ## Miscellaneous
+
+The **TK710** answers picture settings like `*appmod=?#` with `*Block item#` for about 4.5 s after switching the source, until it has the picture again.
 
 The **W1110** uses the `menu_positions` value `cen` to position the menu in the center of the screen, while for the **X3000i** the required value is `center`.
 
