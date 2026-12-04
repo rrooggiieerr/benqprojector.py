@@ -4,10 +4,11 @@
 # pylint: disable=protected-access
 import asyncio
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from benqprojector import _SET_VALUE_RESPONSE_TIMEOUT, BenQProjector
 from benqprojector.benqclasses import BenQBlockedItemError
+from benqprojector.benqconnection import BenQConnectionError
 
 VALUE_RANGES = {"sharp": [0, 15], "hkeystone": [-30, 30]}
 
@@ -196,6 +197,14 @@ class Test(unittest.IsolatedAsyncioTestCase):
             [("sharp", "10"), ("sharp", "?"), ("pow", "?")],
         )
 
+    async def test_connection_error(self):
+        projector = FakeProjector([BenQConnectionError(), None, None, None])
+        projector.connection.close = AsyncMock()
+        projector._polled_values["sharp"] = "7"
+        self.assertIsNone(await projector.set_value("sharp", 10))
+        projector.connection.close.assert_awaited()
+        self.assertEqual(projector._polled_values, {})
+
     async def test_refused_write_is_not_retried(self):
         projector = FakeProjector([BenQBlockedItemError(), "7"])
         self.assertEqual(await projector.set_value("sharp", 10), 7)
@@ -211,7 +220,7 @@ class Test(unittest.IsolatedAsyncioTestCase):
 
     async def test_lock_timeout(self):
         projector = FakeProjector([])
-        self.assertEqual(projector._connection_lock_timeout, 5)
+        self.assertEqual(projector._connection_lock_timeout, 7)
         projector.value_ranges = {}
         self.assertEqual(projector._connection_lock_timeout, 1)
 

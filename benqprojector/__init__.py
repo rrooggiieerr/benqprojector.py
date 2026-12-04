@@ -59,7 +59,7 @@ END_OF_RESPONSE = b"#\n\r\x00"
 
 _RESPONSE_TIMEOUT = 5.0
 _CONNECTION_LOCK_TIMEOUT = 1
-_SET_VALUE_LOCK_TIMEOUT = 5
+_SET_VALUE_LOCK_TIMEOUT = 7
 _SET_VALUE_RESPONSE_TIMEOUT = 1.0
 
 CMD_MODELNAME = "modelname"
@@ -563,7 +563,7 @@ class BenQProjector(ABC):
 
     @property
     def _connection_lock_timeout(self) -> float:
-        # A set_value attempt holds the connection for up to two prompt waits and two responses
+        # Covers a poll without a response: a prompt wait and the 5 second timeout
         if self.value_ranges:
             return _SET_VALUE_LOCK_TIMEOUT
         return _CONNECTION_LOCK_TIMEOUT
@@ -822,7 +822,7 @@ class BenQProjector(ABC):
             logger.warning("Command %s does not take the value %s", command, value)
             return None
 
-        # The projector answers within milliseconds, or not at all for an absolute keystone
+        # Replies come within milliseconds, or never for an absolute keystone
         response_timeout = _SET_VALUE_RESPONSE_TIMEOUT
         current = None
         async with self._set_value_lock:
@@ -834,9 +834,8 @@ class BenQProjector(ABC):
                     )
                 except asyncio.exceptions.TimeoutError:
                     logger.warning("Connection busy, %s not set", command)
-                    current = None
                     break
-                # Holding the connection keeps polls from coming between write and read-back
+                # Holding the connection keeps polls out between write and read-back
                 try:
                     _response, refused = await self._send_command_while_locked(
                         command, str(value), response_timeout
@@ -873,6 +872,8 @@ class BenQProjector(ABC):
                 lock_held=True,
             )
             return response, False
+        except BenQConnectionError:
+            await self.connection.close()
         except (
             BenQBlockedItemError,
             BenQIllegalFormatError,
