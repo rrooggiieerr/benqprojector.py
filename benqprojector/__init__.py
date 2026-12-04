@@ -59,6 +59,8 @@ END_OF_RESPONSE = b"#\n\r\x00"
 
 _RESPONSE_TIMEOUT = 5.0
 _CONNECTION_LOCK_TIMEOUT = 1
+_SET_VALUE_LOCK_TIMEOUT = 7
+_SET_VALUE_RESPONSE_TIMEOUT = 1.0
 
 CMD_MODELNAME = "modelname"
 CMD_POWER = "pow"
@@ -68,6 +70,13 @@ CMD_SOURCE = "sour"
 
 ACTION_ON = "on"
 ACTION_OFF = "off"
+
+
+def _parse_int(response: str | None) -> int | None:
+    try:
+        return int(response)
+    except (TypeError, ValueError):
+        return None
 
 
 class BenQProjector(ABC):
@@ -167,6 +176,10 @@ class BenQProjector(ABC):
             self._interactive = True
 
         self._connection_lock = asyncio.Lock()
+        self._open_lock = asyncio.Lock()
+        self._set_value_lock = asyncio.Lock()
+        self.value_ranges: dict[str, list[int]] = {}
+        self._polled_values = {}
         self._listeners = []
         self._listener_commands = []
 
@@ -219,10 +232,13 @@ class BenQProjector(ABC):
         return self.projector_config_all.get(key)
 
     async def _connect(self) -> bool:
-        if not self.connected():
-            logger.info("Connecting to %s", self.connection)
-            if await self.connection.open():
-                logger.debug("Connected to %s", self.connection)
+        # set_value reconnects while holding the connection lock and a poll without it,
+        # and a serial to network bridge may accept only one client
+        async with self._open_lock:
+            if not self.connected():
+                logger.info("Connecting to %s", self.connection)
+                if await self.connection.open():
+                    logger.debug("Connected to %s", self.connection)
 
         return self.connected()
 
@@ -324,6 +340,11 @@ class BenQProjector(ABC):
         self.lamp_modes = await self.get_config("lamp_modes")
         self.threed_modes = await self.get_config("3d_modes")
         self.menu_positions = await self.get_config("menu_positions")
+        self.value_ranges = await self.get_config("value_ranges") or {}
+        if self.value_ranges and self.has_prompt is not True:
+            logger.warning(
+                "No command prompt detected, so absolute values can't be set"
+            )
 
         self._poweron_time = await self.get_config("poweron_time")
         self._poweroff_time = await self.get_config("poweroff_time")
@@ -406,7 +427,7 @@ class BenQProjector(ABC):
         """
         Reads the current status of the projector in a loop
         """
-        previous_data = {}
+        previous_data = self._polled_values = {}
 
         while True:
             try:
@@ -495,6 +516,8 @@ class BenQProjector(ABC):
         command: BenQCommand,
         check_supported: bool = True,
         lowercase_response: bool = True,
+        response_timeout: float | None = None,
+        lock_held: bool = False,
     ) -> str:
         """
         Send a command to the BenQ projector.
@@ -508,19 +531,28 @@ class BenQProjector(ABC):
             logger.error("Connection not available")
             return None
 
-        try:
-            locked = await asyncio.wait_for(
-                self._connection_lock.acquire(), timeout=_CONNECTION_LOCK_TIMEOUT
-            )
-            if not locked:
-                raise BenQTooBusyError(command)
-        except asyncio.exceptions.TimeoutError as ex:
-            raise BenQTooBusyError(command) from ex
+        if not lock_held:
+            try:
+                locked = await asyncio.wait_for(
+                    self._connection_lock.acquire(),
+                    timeout=self._connection_lock_timeout,
+                )
+                if not locked:
+                    raise BenQTooBusyError(command)
+            except asyncio.exceptions.TimeoutError as ex:
+                raise BenQTooBusyError(command) from ex
 
         try:
             await self._send_raw_command(command.raw_command)
 
-            raw_response = await self._read_raw_response(command)
+            try:
+                async with asyncio.timeout(response_timeout) as deadline:
+                    raw_response = await self._read_raw_response(command)
+            except TimeoutError as ex:
+                if not deadline.expired():
+                    raise
+                self._has_to_wait_for_prompt = True
+                raise BenQResponseTimeoutError(command) from ex
 
             return self._parse_response(command, raw_response, lowercase_response)
         except BenQProjectorError as ex:
@@ -530,7 +562,15 @@ class BenQProjector(ABC):
             logger.exception("Problem communicating with %s", self.unique_id)
             return None
         finally:
-            self._connection_lock.release()
+            if not lock_held:
+                self._connection_lock.release()
+
+    @property
+    def _connection_lock_timeout(self) -> float:
+        # Covers a poll without a response: a prompt wait and the 5 second timeout
+        if self.value_ranges:
+            return _SET_VALUE_LOCK_TIMEOUT
+        return _CONNECTION_LOCK_TIMEOUT
 
     async def _detect_prompt(self) -> bool:
         """
@@ -760,6 +800,95 @@ class BenQProjector(ABC):
 
         return response
 
+    def supports_absolute_value(self, command: str) -> bool:
+        """
+        True if set_value can set the command on this connection.
+
+        Only a connection with a prompt keeps a late or echoed response apart from the
+        read-back, because waiting for the prompt clears it.
+        """
+        return command.lower() in self.value_ranges and self.has_prompt is True
+
+    async def set_value(self, command: str, value: int) -> int | None:
+        """
+        Set a command from value_ranges to an absolute value.
+
+        Returns the value the projector reports afterwards.
+        """
+        command = command.lower()
+        value_range = self.value_ranges.get(command)
+        if (
+            not self.supports_absolute_value(command)
+            or isinstance(value, bool)
+            or not isinstance(value, int)
+            or not value_range[0] <= value <= value_range[1]
+        ):
+            logger.warning("Command %s does not take the value %s", command, value)
+            return None
+
+        # Replies come within milliseconds, or never for an absolute keystone
+        response_timeout = _SET_VALUE_RESPONSE_TIMEOUT
+        current = None
+        async with self._set_value_lock:
+            for _attempt in range(2):
+                try:
+                    await asyncio.wait_for(
+                        self._connection_lock.acquire(),
+                        timeout=self._connection_lock_timeout,
+                    )
+                except asyncio.exceptions.TimeoutError:
+                    logger.warning("Connection busy, %s not set", command)
+                    break
+                # Holding the connection keeps polls out between write and read-back
+                try:
+                    _response, refused = await self._send_command_while_locked(
+                        command, str(value), response_timeout
+                    )
+                    response, _refused = await self._send_command_while_locked(
+                        command, response_timeout=response_timeout
+                    )
+                    current = _parse_int(response)
+                finally:
+                    self._connection_lock.release()
+                # A refused value won't be accepted on a second attempt either
+                if current == value or refused:
+                    break
+
+        if current is None:
+            self._polled_values.pop(command, None)
+        elif self._polled_values.get(command) != str(current):
+            self._polled_values[command] = str(current)
+            self._forward_to_listeners(command, str(current))
+        return current
+
+    async def _send_command_while_locked(
+        self, command: str, action: str = "?", response_timeout: float | None = None
+    ) -> tuple[str | None, bool]:
+        """
+        Send a command while holding the connection lock.
+
+        Returns the response and whether the projector refused the command.
+        """
+        try:
+            response = await self._send_command(
+                BenQCommand(command, action),
+                response_timeout=response_timeout,
+                lock_held=True,
+            )
+            return response, False
+        except BenQConnectionError:
+            # Raised by _connect() when reopening fails, before _send_command's try
+            await self.connection.close()
+        except (
+            BenQBlockedItemError,
+            BenQIllegalFormatError,
+            BenQUnsupportedItemError,
+        ):
+            return None, True
+        except BenQProjectorError:
+            pass
+        return None, False
+
     async def send_raw_command(self, raw_command: str) -> str:
         """
         Send a raw command to the BenQ projector.
@@ -768,7 +897,7 @@ class BenQProjector(ABC):
 
         try:
             locked = await asyncio.wait_for(
-                self._connection_lock.acquire(), timeout=_CONNECTION_LOCK_TIMEOUT
+                self._connection_lock.acquire(), timeout=self._connection_lock_timeout
             )
             if not locked:
                 raise BenQTooBusyError(command)
