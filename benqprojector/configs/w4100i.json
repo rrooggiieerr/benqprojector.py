@@ -48,7 +48,7 @@
 		"4:3",
 		"16:9",
 		"2.4",
-		"AUTO"
+		"auto"
 	],
 	"audio_sources": [],
 	"color_temperatures": [
@@ -86,10 +86,10 @@
 	"poweroff_time": 14,
 	"poweron_time": 14,
 	"projector_positions": [
-		"FT",
-		"RE",
-		"RC",
-		"FC"
+		"ft",
+		"re",
+		"rc",
+		"fc"
 	],
 	"video_sources": [
 		"hdmi",
