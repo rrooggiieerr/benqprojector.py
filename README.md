@@ -5,9 +5,7 @@
 [![Licence][license-shield]][license]
 [![Maintainer][maintainer-shield]][maintainer]  
 [![GitHub Sponsors][github-shield]][github]
-[![PayPal][paypal-shield]][paypal]
 [![BuyMeCoffee][buymecoffee-shield]][buymecoffee]
-[![Patreon][patreon-shield]][patreon]
 
 ## Introduction
 
@@ -63,7 +61,7 @@ connected BenQ projector works.
 
 Example of a serial to WiFi bridge using a serial to TTL converter and a Wemos C3 Mini:
 
-<img src="https://raw.githubusercontent.com/rrooggiieerr/benqprojector.py/main/serial%20to%20network%20bridge.png" style="width: 25%;"/>
+<img src="https://raw.githubusercontent.com/rrooggiieerr/benqprojector.py/main/serial_proxy.png" style="width: 25%;"/>
 
 It has to be said that a direct serial connection to the projector is much more responsive than
 using a serial to WiFi bridge. Maybe this is different on an integrated networked BenQ projector or
@@ -180,33 +178,44 @@ projector recorded into a file. Like so:
 
 `python3 -m benqprojector serial <serial port> <baud> status --record`
 
-## Support my work
+## Contributing and supporting this project
 
-Do you enjoy using this Python library? Please consider supporting my work through one of the following
-platforms. Your contribution is greatly appreciated and keeps me motivated:
+Are you enjoying this Python library? There are several ways you can contribute to the project,
+help other users, or support my work.
+
+### Star this library
+
+Help other BenQ projector users discover this library by starring the GitHub repository. Just click
+**⭐ Star** at the top right of [this page](https://github.com/rrooggiieerr/benqprojector.py).
+
+### Support my work
+
+I’ve put a lot of time and effort into developing and maintaining this library. If you find it
+useful, please consider supporting its continued development by [sponsoring me on GitHub][github]
+or [buying me a coffee ☕️][buymecoffee].
+
+Your support is greatly appreciated and helps keep me motivated to continue developing and
+maintaining this library!
 
 [![GitHub Sponsors][github-shield]][github]
-[![PayPal][paypal-shield]][paypal]
 [![BuyMeCoffee][buymecoffee-shield]][buymecoffee]
-[![Patreon][patreon-shield]][patreon]
 
-## Hire me
+### Hire me
 
-If you're in need of a freelance Python developer for your project please contact me, you can find
-my email address on [my GitHub profile](https://github.com/rrooggiieerr).
+Would you like a Home Assistant integration developed for your product, or do you need an
+experienced Python developer for your project?
+
+I'm available for freelance development work. You can find my contact details on
+[my GitHub profile](https://github.com/rrooggiieerr).
 
 [python-shield]: https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54
 [releases]: https://github.com/rrooggiieerr/benqprojector.py/releases
 [releases-shield]: https://img.shields.io/github/v/release/rrooggiieerr/benqprojector.py?style=for-the-badge
-[license]: ./LICENSE
+[license]: ./LICENSE.md
 [license-shield]: https://img.shields.io/github/license/rrooggiieerr/benqprojector.py?style=for-the-badge
 [maintainer]: https://github.com/rrooggiieerr
 [maintainer-shield]: https://img.shields.io/badge/MAINTAINER-%40rrooggiieerr-41BDF5?style=for-the-badge
-[paypal]: https://paypal.me/seekingtheedge
-[paypal-shield]: https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white
 [buymecoffee]: https://www.buymeacoffee.com/rrooggiieerr
 [buymecoffee-shield]: https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black
 [github]: https://github.com/sponsors/rrooggiieerr
 [github-shield]: https://img.shields.io/badge/sponsor-30363D?style=for-the-badge&logo=GitHub-Sponsors&logoColor=ea4aaa
-[patreon]: https://www.patreon.com/seekingtheedge/creators
-[patreon-shield]: https://img.shields.io/badge/Patreon-F96854?style=for-the-badge&logo=patreon&logoColor=white
