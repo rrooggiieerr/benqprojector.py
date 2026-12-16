@@ -1,0 +1,16 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "mypy",
+      "pattern": [
+        {
+          "file": 1,
+          "line": 2,
+          "message": 4,
+          "regexp": "^(.+):(\\d+):\\s(error|warning):\\s(.+)$",
+          "severity": 3
+        }
+      ]
+    }
+  ]
+}

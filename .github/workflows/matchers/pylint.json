@@ -1,0 +1,32 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "pylint-error",
+      "pattern": [
+        {
+          "code": 5,
+          "column": 3,
+          "file": 1,
+          "line": 2,
+          "message": 4,
+          "regexp": "^(.+):(\\d+):(\\d+):\\s(([EF]\\d{4}):\\s.+)$"
+        }
+      ],
+      "severity": "error"
+    },
+    {
+      "owner": "pylint-warning",
+      "pattern": [
+        {
+          "code": 5,
+          "column": 3,
+          "file": 1,
+          "line": 2,
+          "message": 4,
+          "regexp": "^(.+):(\\d+):(\\d+):\\s(([CRW]\\d{4}):\\s.+)$"
+        }
+      ],
+      "severity": "warning"
+    }
+  ]
+}
