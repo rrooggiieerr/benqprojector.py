@@ -56,6 +56,8 @@ END_OF_LINE = (b"#", b"\n")
 
 _RESPONSE_TIMEOUT = 5.0
 _CONNECTION_LOCK_TIMEOUT = 1
+# Maximum time in seconds between reconnect attempts while the projector is unreachable
+_MAX_RECONNECT_INTERVAL = 60
 
 CMD_MODELNAME = "modelname"
 CMD_POWER = "pow"
@@ -221,8 +223,8 @@ class BenQProjector(ABC):
         try:
             if not await self._connect():
                 return False
-        except BenQConnectionError:
-            logger.exception("Problem communicating with %s", self.unique_id)
+        except BenQConnectionError as ex:
+            logger.warning("Unable to connect to %s: %s", self.connection, ex)
             return False
 
         if not self._init:
@@ -440,26 +442,67 @@ class BenQProjector(ABC):
         """Reads the current status of the projector in a loop."""
         assert self._interval is not None
         previous_data: dict[str, Any] = {}
+        # Report an outage once when it starts and once when it ends, not on every poll
+        available = True
+        reconnect_interval = self._interval
+
+        def lost(message: str, *args: Any) -> None:
+            nonlocal available
+            if available:
+                logger.warning(message, *args)
+                available = False
+            else:
+                logger.debug(message, *args)
 
         try:
             while True:
+                interval = self._interval
                 try:
                     if not self.connected():
                         await self._connect()
 
                     if not self.connected():
-                        logger.debug("Not connected")
+                        lost("Connection to %s lost", self.connection)
                     elif not self.busy():
                         await self._poll_states(previous_data)
-                except BrokenPipeError, ConnectionResetError, BenQConnectionError:
-                    logger.exception("Error communicating with BenQ projector")
+                        if not self.connected():
+                            lost("Connection to %s lost", self.connection)
+                except (
+                    BrokenPipeError,
+                    ConnectionResetError,
+                    BenQConnectionError,
+                ) as ex:
+                    lost("Connection to %s lost: %s", self.connection, ex)
                     await self._disconnect()
-                except Exception:
+                except Exception as ex:
                     # Keep polling, an unexpected error should not silently stop the
-                    # updates to the listeners
-                    logger.exception("Unexpected error while reading projector state")
+                    # updates to the listeners. The connection may be in an unknown
+                    # state, so start over with a new one.
+                    if available:
+                        logger.exception(
+                            "Unexpected error while reading projector state"
+                        )
+                        available = False
+                    else:
+                        logger.debug(
+                            "Unexpected error while reading projector state: %s", ex
+                        )
+                    await self._disconnect()
 
-                await asyncio.sleep(self._interval)
+                if self.connected():
+                    if not available:
+                        logger.info("Connection to %s restored", self.connection)
+                        available = True
+                    reconnect_interval = self._interval
+                else:
+                    # Back off while the projector is unreachable
+                    interval = reconnect_interval
+                    reconnect_interval = min(
+                        reconnect_interval * 2,
+                        max(self._interval, _MAX_RECONNECT_INTERVAL),
+                    )
+
+                await asyncio.sleep(interval)
         except asyncio.CancelledError:
             logger.debug("Read coroutine was canceled")
         finally:
@@ -511,8 +554,8 @@ class BenQProjector(ABC):
         except BenQProjectorError as ex:
             ex.command = command
             raise
-        except BenQConnectionError:
-            logger.exception("Problem communicating with %s", self.unique_id)
+        except BenQConnectionError as ex:
+            logger.debug("Problem communicating with %s: %s", self.connection, ex)
             return None
         finally:
             self._connection_lock.release()
@@ -789,8 +832,8 @@ class BenQProjector(ABC):
         except BenQProjectorError as ex:
             ex.command = command
             raise
-        except BenQConnectionError:
-            logger.exception("Problem communicating with %s", self.unique_id)
+        except BenQConnectionError as ex:
+            logger.debug("Problem communicating with %s: %s", self.connection, ex)
             return None
         finally:
             self._connection_lock.release()
