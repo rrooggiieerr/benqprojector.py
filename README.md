@@ -2,7 +2,7 @@
 
 ![Python][python-shield]
 [![GitHub Release][releases-shield]][releases]
-[![Licence][license-shield]][license]
+[![License][license-shield]][license]
 [![Maintainer][maintainer-shield]][maintainer]  
 [![GitHub Sponsors][github-shield]][github]
 [![BuyMeCoffee][buymecoffee-shield]][buymecoffee]
