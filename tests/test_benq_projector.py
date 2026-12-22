@@ -281,6 +281,59 @@ async def test_turn_off(
     assert projector.power_status == BenQProjector.POWERSTATUS_POWERINGOFF
 
 
+# Polling
+
+
+async def test_poll_values(
+    projector: BenQProjectorSerial, projector_simulation: SimulatedProjector
+) -> None:
+    """The latest value of every command the poll reported to the listeners is kept.
+
+    A value is only reported again when it changed.
+    """
+    reported: list[tuple[str, object]] = []
+    assert await projector.connect()
+    projector.add_listener(lambda command, data: reported.append((command, data)))
+    projector.add_listener(command="con")
+
+    await projector._poll_states()
+
+    assert projector.values["pow"] == BenQProjector.POWERSTATUS_ON
+    assert projector.values["con"] == projector_simulation.get("con")
+    assert ("con", projector_simulation.get("con")) in reported
+
+    reported.clear()
+    await projector._poll_states()
+    assert not reported
+
+
+async def test_poll_after_change(
+    projector: BenQProjectorSerial, projector_simulation: SimulatedProjector
+) -> None:
+    """After a change the poll reports the value again, also when it's the value from before.
+
+    The projector doesn't always keep a change, and the remote control can change it back
+    right after it was changed.
+    """
+    reported: list[tuple[str, object]] = []
+    assert await projector.connect()
+    projector.add_listener(lambda command, data: reported.append((command, data)))
+    projector.add_listener(command="con")
+    await projector._poll_states()
+    value = projector_simulation.get("con")
+
+    assert await projector.send_command("con", "+") == "+"
+    assert "con" not in projector.values
+    # The remote control changes it back
+    await projector.send_raw_command("*con=-#")
+    assert projector_simulation.get("con") == value
+
+    reported.clear()
+    await projector._poll_states()
+    assert ("con", value) in reported
+    assert projector.values["con"] == value
+
+
 # Connection
 
 

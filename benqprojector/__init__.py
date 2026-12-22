@@ -86,6 +86,9 @@ class BenQProjector(ABC):
     _listener_commands: list[str]
     _interval: float | None = None
 
+    # The latest value of every command the projector reported to the listeners
+    values: dict[str, Any]
+
     model: str | None = None
     _mac: str | None = None
     unique_id: str | None = None
@@ -163,6 +166,7 @@ class BenQProjector(ABC):
         self._connection_lock = asyncio.Lock()
         self._listeners = []
         self._listener_commands = []
+        self.values = {}
         self.projector_config_all = {}
 
     def busy(self) -> bool:
@@ -395,30 +399,28 @@ class BenQProjector(ABC):
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
-    def _forward_if_changed(
-        self, previous_data: dict[str, Any], command: str, value: Any
-    ) -> None:
+    def _forward_if_changed(self, command: str, value: Any) -> None:
         """Forward the value to the listeners if it changed since the last poll."""
-        if previous_data.get(command) != value:
+        if self.values.get(command) != value:
             self._forward_to_listeners(command, value)
-            previous_data[command] = value
+            self.values[command] = value
 
-    async def _poll_states(self, previous_data: dict[str, Any]) -> None:
+    async def _poll_states(self) -> None:
         """Poll the projector states and forward the changed states to the listeners."""
         if not await self.update_power():
             if self.power_status == self.POWERSTATUS_UNKNOWN:
-                self._forward_if_changed(previous_data, CMD_POWER, self.power_status)
+                self._forward_if_changed(CMD_POWER, self.power_status)
             return
 
-        self._forward_if_changed(previous_data, CMD_POWER, self.power_status)
+        self._forward_if_changed(CMD_POWER, self.power_status)
 
         if self.power_status == self.POWERSTATUS_ON:
             await self.update_volume()
-            self._forward_if_changed(previous_data, CMD_MUTE, self.muted)
-            self._forward_if_changed(previous_data, CMD_VOLUME, self.volume)
+            self._forward_if_changed(CMD_MUTE, self.muted)
+            self._forward_if_changed(CMD_VOLUME, self.volume)
 
             await self.update_video_source()
-            self._forward_if_changed(previous_data, CMD_SOURCE, self.video_source)
+            self._forward_if_changed(CMD_SOURCE, self.video_source)
 
             commands = [
                 command
@@ -430,18 +432,17 @@ class BenQProjector(ABC):
             commands = [
                 command
                 for command in ("pp", "ltim", "ltim2")
-                if command in self._listener_commands and command not in previous_data
+                if command in self._listener_commands and command not in self.values
             ]
 
         for command in commands:
             data = await self.send_command(command)
             if data is not None:
-                self._forward_if_changed(previous_data, command, data)
+                self._forward_if_changed(command, data)
 
     async def _read_coroutine(self) -> None:
         """Reads the current status of the projector in a loop."""
         assert self._interval is not None
-        previous_data: dict[str, Any] = {}
         # Report an outage once when it starts and once when it ends, not on every poll
         available = True
         reconnect_interval = self._interval
@@ -464,7 +465,7 @@ class BenQProjector(ABC):
                     if not self.connected():
                         lost("Connection to %s lost", self.connection)
                     elif not self.busy():
-                        await self._poll_states(previous_data)
+                        await self._poll_states()
                         if not self.connected():
                             lost("Connection to %s lost", self.connection)
                 except (
@@ -550,7 +551,7 @@ class BenQProjector(ABC):
 
             raw_response = await self._read_raw_response(command)
 
-            return self._parse_response(command, raw_response, lowercase_response)
+            response = self._parse_response(command, raw_response, lowercase_response)
         except BenQProjectorError as ex:
             ex.command = command
             raise
@@ -559,6 +560,13 @@ class BenQProjector(ABC):
             return None
         finally:
             self._connection_lock.release()
+
+        if command.command is not None and command.action != "?":
+            # The setting changed, or the projector didn't take the change. Forget its value,
+            # so the next poll reports it, also when it's the value from before.
+            self.values.pop(command.command, None)
+
+        return response
 
     async def _detect_prompt(self) -> bool:
         """Detects the presence of a prompt.
