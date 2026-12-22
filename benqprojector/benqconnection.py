@@ -101,19 +101,26 @@ class BenQConnection(ABC):
         assert self._reader is not None, "Connection is not open"
         assert self._writer is not None, "Connection is not open"
 
-        while True:
-            try:
-                # Returns buffered data immediately, times out if there is none
-                async with asyncio.timeout(0):
-                    data = await self._reader.read(1024)
-            except TimeoutError:
-                break
-            if not data:
-                break
-            if self._record_file:
-                await self._record_file.write(data)
+        try:
+            while True:
+                try:
+                    # Returns buffered data immediately, times out if there is none
+                    async with asyncio.timeout(0):
+                        data = await self._reader.read(1024)
+                except TimeoutError:
+                    break
+                if not data:
+                    break
+                if self._record_file:
+                    await self._record_file.write(data)
 
-        await self._writer.drain()
+            await self._writer.drain()
+        except (OSError, serialx.SerialException) as ex:
+            # A dead StreamReader raises the same stored exception on every read, so the
+            # connection can't be reused and has to be closed and opened again
+            await self.close()
+            raise BenQConnectionError(str(ex)) from ex
+
         return True
 
     async def read(self, size: int = 1) -> bytes:
