@@ -281,6 +281,47 @@ async def test_turn_off(
     assert projector.power_status == BenQProjector.POWERSTATUS_POWERINGOFF
 
 
+@pytest.mark.parametrize(
+    ("projector_simulation", "powering"),
+    [
+        pytest.param(
+            {"values": {"pow": "OFF"}},
+            BenQProjector.POWERSTATUS_POWERINGON,
+            id="powering_on",
+        ),
+        pytest.param(
+            {"values": {"pow": "ON"}},
+            BenQProjector.POWERSTATUS_POWERINGOFF,
+            id="powering_off",
+        ),
+    ],
+    indirect=["projector_simulation"],
+)
+async def test_no_response_while_powering(
+    projector: BenQProjectorSerial,
+    projector_simulation: SimulatedProjector,
+    monkeypatch: pytest.MonkeyPatch,
+    powering: int,
+) -> None:
+    """A silent projector is powering on or off until that should be done, then it's unknown."""
+    # Don't wait the full response timeout
+    monkeypatch.setattr(benqprojector, "_RESPONSE_TIMEOUT", 0.2)
+    assert await projector.connect()
+    if powering == BenQProjector.POWERSTATUS_POWERINGON:
+        assert await projector.turn_on()
+    else:
+        assert await projector.turn_off()
+    projector_simulation.unplug()
+
+    assert await projector.update_power()
+    assert projector.power_status == powering
+
+    # The time powering on or off takes has passed
+    projector._poweron_time = projector._poweroff_time = 0
+    assert not await projector.update_power()
+    assert projector.power_status == BenQProjector.POWERSTATUS_UNKNOWN
+
+
 # Polling
 
 

@@ -881,14 +881,17 @@ class BenQProjector(ABC):
         """Update the current power state."""
         response = await self.send_command(CMD_POWER)
         if response is None:
-            if self.power_status == self.POWERSTATUS_POWERINGON:
+            if self._is_transitioning(self.POWERSTATUS_POWERINGON, self._poweron_time):
                 logger.debug("Projector still powering on")
                 return True
-            if self.power_status == self.POWERSTATUS_POWERINGOFF:
+            if self._is_transitioning(
+                self.POWERSTATUS_POWERINGOFF, self._poweroff_time
+            ):
                 logger.debug("Projector still powering off")
                 return True
 
             self.power_status = self.POWERSTATUS_UNKNOWN
+            self._power_timestamp = None
             return False
 
         if response == "off":
