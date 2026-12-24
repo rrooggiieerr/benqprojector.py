@@ -169,6 +169,9 @@ class BenQProjector(ABC):
         self._listeners = []
         self._listener_commands = []
         self.values = {}
+        # Commands of which the projector doesn't support reading the value, they are not polled
+        # until the projector is turned on again
+        self._unsupported_queries: set[str] = set()
         self.projector_config_all = {}
 
     def busy(self) -> bool:
@@ -409,6 +412,12 @@ class BenQProjector(ABC):
                 self._forward_if_changed(CMD_POWER, self.power_status)
             return
 
+        if (
+            self.power_status == self.POWERSTATUS_ON
+            and self.values.get(CMD_POWER) != self.POWERSTATUS_ON
+        ):
+            self._unsupported_queries.clear()
+
         self._forward_if_changed(CMD_POWER, self.power_status)
 
         if self.power_status == self.POWERSTATUS_ON:
@@ -433,6 +442,8 @@ class BenQProjector(ABC):
             ]
 
         for command in commands:
+            if command in self._unsupported_queries:
+                continue
             data = await self.send_command(command)
             if data is not None:
                 self._forward_if_changed(command, data)
@@ -781,7 +792,8 @@ class BenQProjector(ABC):
 
         if lowercase_response in ["*block item#", "block item"]:
             if not self._interactive:
-                logger.warning("Command %s blocked item", command.raw_command)
+                # Expected while the projector is off or powering on or off
+                logger.debug("Command %s blocked item", command.raw_command)
             raise BenQBlockedItemError(command)
 
         if command.action is None:
@@ -829,6 +841,9 @@ class BenQProjector(ABC):
             )
         except BenQConnectionError:
             await self.connection.close()
+        except BenQUnsupportedItemError:
+            if action == "?":
+                self._unsupported_queries.add(command)
         except BenQProjectorError:
             pass
 
@@ -919,11 +934,17 @@ class BenQProjector(ABC):
 
     async def update_volume(self) -> None:
         """Update the current volume state."""
-        if self.supports_command(CMD_MUTE):
+        if (
+            self.supports_command(CMD_MUTE)
+            and CMD_MUTE not in self._unsupported_queries
+        ):
             self.muted = await self.send_command(CMD_MUTE) == "on"
             logger.debug("Muted: %s", self.muted)
 
-        if self.supports_command(CMD_VOLUME):
+        if (
+            self.supports_command(CMD_VOLUME)
+            and CMD_VOLUME not in self._unsupported_queries
+        ):
             response = await self.send_command(CMD_VOLUME)
             volume: int | None = None
             if response is not None:
@@ -937,7 +958,10 @@ class BenQProjector(ABC):
 
     async def update_video_source(self) -> None:
         """Update the current video source state."""
-        if self.supports_command(CMD_SOURCE):
+        if (
+            self.supports_command(CMD_SOURCE)
+            and CMD_SOURCE not in self._unsupported_queries
+        ):
             self.video_source = await self.send_command(CMD_SOURCE)
             logger.debug("Video source: %s", self.video_source)
 
