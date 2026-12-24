@@ -107,7 +107,8 @@ async def test_examine(projector: BenQProjectorSerial, examine: BenQProjectorExa
 ## 5. Real projectors
 
 `pytest tests/test_<model>.py --hardware <url>` runs the model tests against a real projector
-at a serial port or a network url, like `socket://host:8000`. The projector is expected to be on
+at a serial port, a serial proxy like `esphome://` or `rfc2217://`, or a network url like
+`socket://host:8000`. A serial proxy counts as a serial connection. The projector is expected to be on
 with a picture on its input, as it refuses settings like the picture mode without a signal, so
 results are compared exactly also on a real projector. Write the tests so they can:
 

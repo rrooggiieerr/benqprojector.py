@@ -1298,7 +1298,9 @@ class BenQProjectorSerial(BenQProjector):
 
         super().__init__(connection, model_hint)
 
-        if self.has_prompt is None and not connection.is_network:
+        # A serial port has a prompt, only a socket:// or tcp:// connection can be to the
+        # integrated network interface of the projector, which doesn't
+        if self.has_prompt is None and connection.is_serial_port:
             self.has_prompt = True
 
 
