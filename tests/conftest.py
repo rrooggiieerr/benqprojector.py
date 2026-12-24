@@ -27,7 +27,7 @@ from benqprojector import (
     BenQProjectorSerial,
     benqexamine,
 )
-from benqprojector.benqconnection import NETWORK_URL_SCHEMES
+from benqprojector.benqconnection import BenQSerialConnection
 from benqprojector.benqexamine import IGNORE_COMMANDS, BenQProjectorExamine
 
 from .simulation import (
@@ -222,16 +222,25 @@ def hardware(request: pytest.FixtureRequest) -> bool:
 
 
 def _hardware_url(request: pytest.FixtureRequest, transport: str) -> str:
-    """The url of the real projector, the test is skipped if it is of another transport."""
+    """The url of the real projector, the test is skipped if it is of another transport.
+
+    A serial proxy, like esphome:// or rfc2217://, ends at the serial port of the projector and
+    is a serial connection. Only a socket:// or tcp:// url is a network connection.
+    """
     url: str = request.config.getoption("--hardware")
-    if (transport == "network") != url.startswith(NETWORK_URL_SCHEMES):
+    url_transport = (
+        "serial"
+        if BenQSerialConnection(url, BAUD_RATES[0]).is_serial_port
+        else "network"
+    )
+    if transport != url_transport:
         pytest.skip(f"Runs over a {transport} connection, the --hardware url is not")
     return url
 
 
 def _hardware_baud_rate(request: pytest.FixtureRequest, url: str) -> int:
-    """The baud rate for the real projector, only used on a serial port."""
-    if url.startswith(NETWORK_URL_SCHEMES):
+    """The baud rate for the real projector, used on a serial port, also behind a serial proxy."""
+    if not BenQSerialConnection(url, BAUD_RATES[0]).is_serial_port:
         return BAUD_RATES[0]
     return int(request.config.getoption("--baud-rate"))
 

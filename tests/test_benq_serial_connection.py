@@ -69,6 +69,24 @@ def test_is_network(url: str, network: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    ("url", "serial_port"),
+    [
+        pytest.param("/dev/tty.usbserial-10", True, id="serial_path"),
+        pytest.param("socket://projector.local:8000", False, id="socket"),
+        pytest.param("tcp://projector.local:8000", False, id="tcp"),
+        pytest.param("rfc2217://bridge.local:4000", True, id="rfc2217"),
+        pytest.param("esphome://esphome.local/?port_name=uart0", True, id="esphome"),
+        pytest.param(
+            "esphome-hass://esphome/abc123?port_name=uart0", True, id="esphome_hass"
+        ),
+    ],
+)
+def test_is_serial_port(url: str, serial_port: bool) -> None:
+    """A local serial port and a serial proxy end at a serial port, socket:// and tcp:// not."""
+    assert BenQSerialConnection(url, 115200).is_serial_port is serial_port
+
+
+@pytest.mark.parametrize(
     "url",
     [
         pytest.param("/dev/tty.usbserial-10", id="serial_port"),

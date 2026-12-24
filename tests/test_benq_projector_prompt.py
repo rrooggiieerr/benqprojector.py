@@ -2,7 +2,8 @@
 
 Projectors on a serial port, and thus also on a serial to network bridge, have a command
 prompt. Projectors with an integrated network interface don't. The library assumes a prompt on
-a serial port, and detects it on a network connection.
+a serial port, also behind a serial proxy (rfc2217://, esphome://, esphome-hass://), and detects
+it on a socket:// or tcp:// connection, which can be either.
 
 The detection tests use a simulated projector, the default tests don't need a projector.
 """
@@ -124,12 +125,13 @@ async def test_connect_serial(
         ("COM3", True),
         ("socket://projector.local:8000", None),
         ("tcp://projector.local:8000", None),
-        ("rfc2217://bridge.local:4000", None),
-        ("esphome://bridge.local", None),
+        ("rfc2217://bridge.local:4000", True),
+        ("esphome://bridge.local", True),
+        ("esphome-hass://esphome/abc123?port_name=uart0", True),
     ],
 )
 def test_has_prompt_default(serial_port: str, expected: bool | None) -> None:
-    """Local serial ports have a prompt, network connections detect it."""
+    """Serial ports and serial proxies have a prompt, socket:// and tcp:// detect it."""
     projector = BenQProjectorSerial(serial_port, 9600)
     assert projector.has_prompt is expected
 

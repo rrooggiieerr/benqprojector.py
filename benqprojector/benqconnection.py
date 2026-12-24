@@ -23,10 +23,15 @@ _TELNET_TIMEOUT = 0.2
 
 DEFAULT_PORT = 8000
 
-# serialx URL schemes which connect over the network instead of a local serial port
+# serialx URL schemes of plain network connections, which can end at a serial to network bridge
+# or at the integrated network interface of the projector
 NETWORK_URL_SCHEMES = (
     "socket://",
     "tcp://",
+)
+
+# serialx URL schemes of serial proxies, which always end at the serial port of the projector
+SERIAL_PROXY_URL_SCHEMES = (
     "rfc2217://",
     "esphome://",
     "esphome-hass://",
@@ -237,7 +242,16 @@ class BenQSerialConnection(BenQConnection):
     @property
     def is_network(self) -> bool:
         """True if the connection is a network connection instead of a local serial port."""
-        return self._path.startswith(NETWORK_URL_SCHEMES)
+        return self._path.startswith(NETWORK_URL_SCHEMES + SERIAL_PROXY_URL_SCHEMES)
+
+    @property
+    def is_serial_port(self) -> bool:
+        """True if the connection ends at a serial port, a local one or behind a serial proxy.
+
+        A socket:// or tcp:// connection can end at a serial to network bridge or at the
+        integrated network interface of the projector, and is not considered a serial port.
+        """
+        return not self._path.startswith(NETWORK_URL_SCHEMES)
 
     def __str__(self) -> str:
         """Return the path of the connection."""
