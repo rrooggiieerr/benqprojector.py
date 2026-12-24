@@ -14,6 +14,7 @@ Created on 27 Nov 2022
 
 import asyncio
 from collections.abc import AsyncIterator
+import logging
 
 import pytest
 
@@ -373,6 +374,57 @@ async def test_poll_after_change(
     await projector._poll_states()
     assert ("con", value) in reported
     assert projector.values["con"] == value
+
+
+@pytest.mark.simulated_projector(
+    raw_responses={
+        "*con=?#": b"*con=?#\r\r\n*Unsupported item#\r\n",
+        "*mute=?#": b"*mute=?#\r\r\n*Unsupported item#\r\n",
+    }
+)
+async def test_poll_unsupported(
+    projector: BenQProjectorSerial,
+    projector_simulation: SimulatedProjector,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value the projector doesn't support is asked for once every time it's turned on."""
+    assert await projector.connect()
+    projector.add_listener(command="con")
+
+    await projector._poll_states()
+    await projector._poll_states()
+    assert projector_simulation.commands.count("*con=?#") == 1
+    assert projector_simulation.commands.count("*mute=?#") == 1
+    assert caplog.text.count("*con=?# unsupported item") == 1
+
+    # The command itself can still be supported, like the menu command of the W1110
+    assert projector.supports_command("con")
+    assert await projector.send_command("con", "+") == "+"
+
+    await projector.send_raw_command("*pow=off#")
+    await projector._poll_states()
+    await projector.send_raw_command("*pow=on#")
+    await projector._poll_states()
+    assert projector_simulation.commands.count("*con=?#") == 2
+
+
+@pytest.mark.simulated_projector(values={"pow": "OFF"}, blocked={"off": {"pp"}})
+async def test_poll_blocked(
+    projector: BenQProjectorSerial,
+    projector_simulation: SimulatedProjector,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value the projector blocks while it's off is asked for again, without a warning."""
+    assert await projector.connect()
+    projector.add_listener(command="pp")
+    caplog.clear()
+
+    await projector._poll_states()
+    await projector._poll_states()
+    assert projector_simulation.commands.count("*pp=?#") == 2
+    assert not [
+        record for record in caplog.records if record.levelno >= logging.WARNING
+    ]
 
 
 # Connection
