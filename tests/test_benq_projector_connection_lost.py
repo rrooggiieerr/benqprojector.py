@@ -82,7 +82,7 @@ async def test_connection_lost(
     connection = FakeConnection()
     projector = BenQProjector(connection)
     projector._init = False
-    projector.has_prompt = False
+    projector._has_prompt = False
     projector._has_to_wait_for_prompt = False
     projector._interval = 0.01
     await projector._connect()

@@ -30,7 +30,6 @@ from .benqclasses import (
     BenQIllegalFormatError,
     BenQInvallidResponseError,
     BenQProjectorError,
-    BenQPromptTimeoutError,
     BenQRawCommand,
     BenQResponseTimeoutError,
     BenQTooBusyError,
@@ -55,6 +54,7 @@ WHITESPACE = string.whitespace + "\x00"
 END_OF_LINE = (b"#", b"\n")
 
 _RESPONSE_TIMEOUT = 5.0
+_PROMPT_TIMEOUT = 1.0
 _CONNECTION_LOCK_TIMEOUT = 1
 # Maximum time in seconds between reconnect attempts while the projector is unreachable
 _MAX_RECONNECT_INTERVAL = 60
@@ -75,10 +75,12 @@ class BenQProjector(ABC):
     connection: BenQConnection
     # Projectors with integrated network don't seem to have a command prompt, the code tries to
     # detect if this is the case
-    has_prompt: bool | None = None
+    _has_prompt: bool | None = None
+    # Whether the projector needs the prompt before it accepts a command, learned from the first
+    # commands.
+    _needs_prompt: bool | None = None
 
     _init: bool = True
-    _has_to_wait_for_prompt = True
     _use_volume_increments = False
 
     _read_task: asyncio.Task[None] | None = None
@@ -237,19 +239,14 @@ class BenQProjector(ABC):
         if not self.model:
             await self._read_config("minimal")
 
-        if self.has_prompt is None:
-            self.has_prompt = await self._detect_prompt()
+        if self._has_prompt is None:
+            self._has_prompt = await self._detect_prompt()
 
         power = None
         try:
             power = await self._send_command(BenQCommand(CMD_POWER))
             if power is None:
                 logger.error("Failed to retrieve projector power state.")
-        except BenQPromptTimeoutError:
-            logger.exception(
-                "Failed to get projector command prompt, is your projector properly connected?"
-            )
-            return False
         except BenQBlockedItemError:
             logger.exception(
                 "Unable to retrieve projector power state, is projector powering down?"
@@ -512,6 +509,16 @@ class BenQProjector(ABC):
             logger.debug("Read coroutine stopped")
 
     @property
+    def has_prompt(self) -> bool | None:
+        """Whether the connection has a command prompt, None if not known yet."""
+        return self._has_prompt
+
+    @property
+    def needs_prompt(self) -> bool | None:
+        """Whether the projector needs the prompt before a command, None if not known yet."""
+        return self._needs_prompt
+
+    @property
     def supported_commands(self) -> list[str] | None:
         """The commands supported by the projector, None if not (yet) known."""
         return self._supported_commands
@@ -547,11 +554,32 @@ class BenQProjector(ABC):
             raise BenQTooBusyError(command) from ex
 
         try:
-            await self._send_raw_command(command.raw_command)
+            # While it's not known whether the projector needs the prompt, a command it refuses
+            # is tried again after the prompt
+            for force_prompt in (False, True):
+                await self._send_raw_command(command.raw_command, force_prompt)
+                raw_response = await self._read_raw_response(command)
+                try:
+                    response = self._parse_response(
+                        command, raw_response, lowercase_response
+                    )
+                    break
+                except BenQIllegalFormatError:
+                    if (
+                        force_prompt
+                        or not self._has_prompt
+                        or self._needs_prompt is not None
+                    ):
+                        raise
+                    logger.warning(
+                        "Trying %s again after the prompt", command.raw_command
+                    )
 
-            raw_response = await self._read_raw_response(command)
-
-            response = self._parse_response(command, raw_response, lowercase_response)
+            if self._has_prompt and self._needs_prompt is None:
+                # The command worked, with or without the prompt
+                if force_prompt:
+                    logger.info("The projector needs the prompt before a command")
+                self._needs_prompt = force_prompt
         except BenQProjectorError as ex:
             ex.command = command
             raise
@@ -588,41 +616,22 @@ class BenQProjector(ABC):
         return False
 
     async def _wait_for_prompt(self) -> bool:
-        # Clean input buffer
-        await self.connection.reset()
+        """Send an empty line and wait for the prompt, at most the prompt timeout.
 
-        if not self._has_to_wait_for_prompt:
-            await self.connection.write(b"\r")
-            if await self.connection.read(1) == b">":
+        Returns whether the prompt was received. Not every projector answers an empty line with
+        the prompt: the W2700 only does in standby.
+        """
+        await self.connection.write(b"\r")
+        start_time = time.monotonic()
+        while time.monotonic() - start_time < _PROMPT_TIMEOUT:
+            response = await self.connection.read(1)
+            if response == b">":
                 logger.debug("Prompt received")
                 return True
-            logger.warning("Prompt not received, wait for it")
-            self._has_to_wait_for_prompt = True
-
-        start_time = time.monotonic()
-        while True:
-            response = await self.connection.read(100)
-            response = response.strip(b"\x00")
             if response == b"":
-                await self.connection.write(b"\r")
-            elif response[-1:] == b">":
-                logger.debug("Prompt detected")
-                self._has_to_wait_for_prompt = False
-                return True
-            elif (
-                response.strip(WHITESPACE.encode()) == b""
-                or response.strip(WHITESPACE.encode()) == b">"
-            ):
-                pass
-            else:
-                logger.warning("Unexpected response: %s", response)
+                await asyncio.sleep(0.05)
 
-            if time.monotonic() - start_time > 1:
-                raise BenQPromptTimeoutError
-
-            await asyncio.sleep(0.05)
-
-        logger.warning("Prompt not detected")
+        logger.debug("No prompt received")
         return False
 
     async def _read_line(self) -> str:
@@ -643,7 +652,6 @@ class BenQProjector(ABC):
 
             if time.monotonic() - last_response > _RESPONSE_TIMEOUT:
                 logger.warning("Timeout while waiting for response")
-                self._has_to_wait_for_prompt = True
                 raise BenQResponseTimeoutError
 
             logger.debug("Waiting for response")
@@ -685,7 +693,6 @@ class BenQProjector(ABC):
 
             if without_prompt == "":
                 logger.debug("Response is command prompt >")
-                self._has_to_wait_for_prompt = True
                 continue
 
             if (
@@ -722,13 +729,26 @@ class BenQProjector(ABC):
 
             return response
 
-    async def _send_raw_command(self, command: str) -> None:
-        """Send a raw command to the BenQ projector."""
+    async def _send_raw_command(self, command: str, force_prompt: bool = False) -> None:
+        """Send a raw command to the BenQ projector.
+
+        Waits for the prompt first if the projector needs it, or if force_prompt, to find out
+        whether the projector needs it.
+        """
         # Discard what is left of earlier responses
         await self.connection.reset()
 
+        # Only a projector with a prompt can need it
+        if force_prompt or self._needs_prompt is True:
+            # The command follows the empty line also when the prompt doesn't come
+            await self._wait_for_prompt()
+            prefix = ""
+        else:
+            # As specified by BenQ: <CR>*pow=?#<CR>
+            prefix = "\r"
+
         logger.debug("command %s", command)
-        await self.connection.write(f"\r{command}\r".encode("ascii"))
+        await self.connection.write(f"{prefix}{command}\r".encode("ascii"))
 
     def _parse_response(
         self, command: BenQCommand, response: str, lowercase: bool = True
@@ -1300,8 +1320,8 @@ class BenQProjectorSerial(BenQProjector):
 
         # A serial port has a prompt, only a socket:// or tcp:// connection can be to the
         # integrated network interface of the projector, which doesn't
-        if self.has_prompt is None and connection.is_serial_port:
-            self.has_prompt = True
+        if self._has_prompt is None and connection.is_serial_port:
+            self._has_prompt = True
 
 
 class BenQProjectorTelnet(BenQProjectorSerial):
@@ -1319,7 +1339,7 @@ class BenQProjectorTelnet(BenQProjectorSerial):
         assert host is not None
         assert port is not None
 
-        self.has_prompt = has_prompt
+        self._has_prompt = has_prompt
 
         super().__init__(f"socket://{host}:{port}", BAUD_RATES[0], model_hint, record)
 
