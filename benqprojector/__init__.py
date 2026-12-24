@@ -157,6 +157,7 @@ class BenQProjector(ABC):
 
         self.connection = connection
         self.model = model_hint
+        self._use_prompt_handshake = False
 
         self._interactive = False
         if sys.stdin and sys.stdin.isatty() and logging.root.level == logging.INFO:
@@ -242,7 +243,17 @@ class BenQProjector(ABC):
 
         power = None
         try:
-            power = await self._send_command(BenQCommand(CMD_POWER))
+            try:
+                power = await self._send_command(BenQCommand(CMD_POWER))
+            except BenQIllegalFormatError:
+                if not self.has_prompt or self._use_prompt_handshake:
+                    raise
+                # The TK800M can reject the combined CR + command framing (#77).
+                logger.warning(
+                    "Power query rejected; retrying with the command prompt handshake"
+                )
+                self._use_prompt_handshake = True
+                power = await self._send_command(BenQCommand(CMD_POWER))
             if power is None:
                 logger.error("Failed to retrieve projector power state.")
         except BenQPromptTimeoutError:
@@ -724,11 +735,16 @@ class BenQProjector(ABC):
 
     async def _send_raw_command(self, command: str) -> None:
         """Send a raw command to the BenQ projector."""
-        # Discard what is left of earlier responses
-        await self.connection.reset()
+        if self._use_prompt_handshake:
+            await self._wait_for_prompt()
+            prefix = ""
+        else:
+            # Discard what is left of earlier responses
+            await self.connection.reset()
+            prefix = "\r"
 
         logger.debug("command %s", command)
-        await self.connection.write(f"\r{command}\r".encode("ascii"))
+        await self.connection.write(f"{prefix}{command}\r".encode("ascii"))
 
     def _parse_response(
         self, command: BenQCommand, response: str, lowercase: bool = True
