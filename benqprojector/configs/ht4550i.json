@@ -116,28 +116,6 @@
 		"rc",
 		"fc"
 	],
-	"telemetry_commands": [
-		"fan1",
-		"fan2",
-		"fan3",
-		"fleshtone",
-		"formatfwversion",
-		"gain",
-		"gamma",
-		"hue",
-		"lampcustom",
-		"lanfwversion",
-		"led",
-		"mcufwversion",
-		"menu",
-		"primcr",
-		"saturation",
-		"scalerfwversion",
-		"sourmenu",
-		"sysfwversion",
-		"tint",
-		"tmp1"
-	],
 	"video_sources": [
 		"hdmi",
 		"hdmi2",

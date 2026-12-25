@@ -87,34 +87,48 @@ async def test_unsupported_item(projector: BenQProjectorSerial) -> None:
 async def test_telemetry(
     projector: BenQProjectorSerial, projector_simulation: SimulatedProjector
 ) -> None:
-    """Fan speed and temperature follow the poll interval, LED status is read less often."""
+    """Fan speeds and temperature follow the poll interval, firmware is read once per start."""
     assert await projector.connect()
-    expected = {"fan1": 1507, "fan2": 1706, "fan3": 2014, "tmp1": 32.1, "led": "on"}
+    assert await projector.send_command("led") == "on"
+    assert await projector.send_command("tmp1") == "321"
+    expected = {
+        "fan1": "1507",
+        "fan2": "1706",
+        "fan3": "2014",
+        "tmp1": 32.1,
+        "led": "on",
+    }
     for key in expected:
         projector.add_listener(command=key)
+    projector.add_listener(command="sysfwversion")
+    projector_simulation.raw_responses["*sysfwversion=?#"] = b"*Block item#"
     await projector._poll_states()
     assert {key: projector.values[key] for key in expected} == expected
-    assert await projector.send_command("tmp1") == "321"
+    assert "sysfwversion" not in projector.values
+
+    del projector_simulation.raw_responses["*sysfwversion=?#"]
+    projector_simulation.raw_responses["*led=?#"] = b"*Block item#"
+    projector_simulation.raw_responses["*tmp1=?#"] = b"*TMP1=invalid#"
     await projector._poll_states()
-    assert projector_simulation.commands.count("*fan1=?#") == 2
-    assert projector_simulation.commands.count("*led=?#") == 1
+    assert projector.values["led"] == "on"
+    assert projector.values["tmp1"] == 32.1
+    assert "sysfwversion" in projector.values
+
+    projector_simulation.raw_responses["*led=?#"] = b"*LED==OFF#"
+    projector_simulation.raw_responses["*fan1=?#"] = b"*FAN1=0#"
+    await projector._poll_states()
+    assert projector.values["led"] == "off"
+    assert projector.values["fan1"] == "0"
+    assert projector_simulation.commands.count("*sysfwversion=?#") == 2
     assert "*gamma=?#" not in projector_simulation.commands
 
     await projector.send_raw_command("*pow=off#")
     await projector._poll_states()
-    assert projector_simulation.commands.count("*fan1=?#") == 2
-    assert "fan1" not in projector.values
+    assert projector_simulation.commands.count("*fan1=?#") == 3
     await projector.send_raw_command("*pow=on#")
     await projector._poll_states()
-    assert projector.values["fan1"] == 1507
-    assert projector_simulation.commands.count("*led=?#") == 2
-
-    projector_simulation.raw_responses["*fan1=?#"] = b"*FAN1=invalid#"
-    await projector._poll_states()
-    assert projector.values["fan1"] is None
-    projector_simulation.raw_responses["*fan1=?#"] = b"*FAN1=0#"
-    await projector._poll_states()
-    assert projector.values["fan1"] == 0
+    assert projector_simulation.commands.count("*sysfwversion=?#") == 3
+    assert "tmp1" not in projector.values
 
 
 async def test_examine(
