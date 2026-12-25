@@ -90,6 +90,9 @@ class BenQConnection(ABC):
             await self._writer.wait_closed()
         except OSError, serialx.SerialException:
             pass
+        except Exception:
+            # The connection can't be used anymore, so continue as if it closed normally
+            logger.exception("Unexpected error while closing the connection")
 
         self._reader = None
         self._writer = None

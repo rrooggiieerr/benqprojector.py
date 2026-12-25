@@ -410,6 +410,13 @@ class BenQProjector(ABC):
         if not await self.update_power():
             if self.power_status == self.POWERSTATUS_UNKNOWN:
                 self._forward_if_changed(CMD_POWER, self.power_status)
+                # A dead connection can look open without giving an error, for instance when a
+                # serial to network bridge lost its power, so continue with a new one
+                if not self.busy():
+                    # A command can already be waiting to use the connection
+                    async with self._connection_lock:
+                        await self._disconnect()
+                        await self._connect()
             return
 
         if (
