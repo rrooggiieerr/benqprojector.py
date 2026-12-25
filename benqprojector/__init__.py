@@ -68,6 +68,34 @@ CMD_SOURCE = "sour"
 ACTION_ON = "on"
 ACTION_OFF = "off"
 
+_THERMAL_COMMANDS = {"fan1", "fan2", "fan3", "tmp1"}
+_STATUS_INTERVAL = 60
+
+
+def _telemetry_value(command: str, response: str | None) -> str | int | float | None:
+    """Convert a telemetry response for listeners, leaving send_command unchanged."""
+    if not response or not (value := response.strip()):
+        return None
+    if command in {"led", "menu", "sourmenu"}:
+        # The W4000i replies *LED==ON# with an extra equals sign.
+        value = value.removeprefix("=")
+        return value if value in {ACTION_ON, ACTION_OFF} else None
+    if command in _THERMAL_COMMANDS or command in {
+        "lampcustom",
+        "tint",
+        "fleshtone",
+        "hue",
+        "saturation",
+        "gain",
+    }:
+        try:
+            number = int(value)
+        except ValueError:
+            return None
+        # W4000i/HT4550i reports temperature in tenths of a degree.
+        return number / 10 if command == "tmp1" else number
+    return value
+
 
 class BenQProjector(ABC):
     """BenQProjector base class for controlling BenQ projectors."""
@@ -168,6 +196,8 @@ class BenQProjector(ABC):
         self._connection_lock = asyncio.Lock()
         self._listeners = []
         self._listener_commands = []
+        self.telemetry_commands: frozenset[str] = frozenset()
+        self._next_status_read: dict[str, float] = {}
         self.values = {}
         # Commands of which the projector doesn't support reading the value, they are not polled
         # until the projector is turned on again
@@ -304,6 +334,9 @@ class BenQProjector(ABC):
             self.projector_config = None
 
         self._supported_commands = await self.get_config("commands")
+        self.telemetry_commands = frozenset(
+            await self.get_config("telemetry_commands") or ()
+        )
         self.video_sources = await self.get_config("video_sources")
         self.audio_sources = await self.get_config("audio_sources")
         self.picture_modes = await self.get_config("picture_modes")
@@ -401,6 +434,10 @@ class BenQProjector(ABC):
 
     def _forward_if_changed(self, command: str, value: Any) -> None:
         """Forward the value to the listeners if it changed since the last poll."""
+        if command == CMD_POWER and value != self.POWERSTATUS_ON:
+            self._next_status_read.clear()
+            for key in self.telemetry_commands:
+                self.values.pop(key, None)
         if self.values.get(command) != value:
             self._forward_to_listeners(command, value)
             self.values[command] = value
@@ -443,6 +480,17 @@ class BenQProjector(ABC):
 
         for command in commands:
             if command in self._unsupported_queries:
+                continue
+            if command in self.telemetry_commands:
+                if self.power_status != self.POWERSTATUS_ON:
+                    continue
+                if command not in _THERMAL_COMMANDS:
+                    now = time.monotonic()
+                    if now < self._next_status_read.get(command, 0):
+                        continue
+                    self._next_status_read[command] = now + _STATUS_INTERVAL
+                response = await self.send_command(command)
+                self._forward_if_changed(command, _telemetry_value(command, response))
                 continue
             data = await self.send_command(command)
             if data is not None:
