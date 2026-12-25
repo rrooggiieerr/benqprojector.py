@@ -82,6 +82,9 @@
 		"rc",
 		"fc"
 	],
+	"read_only_picture_modes": [
+		"hdr10"
+	],
 	"video_sources": [
 		"hdmi",
 		"hdmi2",
