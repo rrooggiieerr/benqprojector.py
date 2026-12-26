@@ -7,6 +7,8 @@ Created on 27 Nov 2022
 @author: Rogier van Staveren
 """
 
+import logging
+
 import pytest
 
 from benqprojector import (
@@ -155,6 +157,23 @@ def test_parse_response(
     """The value is read from the response."""
     response = parser._parse_response(command, raw_response, lowercase)
     assert response == expected
+
+
+def test_not_strict_response_logged_once(
+    parser: BenQProjectorSerial, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A response in a different format is logged once for every command."""
+    caplog.set_level(logging.WARNING)
+
+    assert parser._parse_response(BenQCommand("ltim"), "*ltim= 1383") == "1383"
+    assert parser._parse_response(BenQCommand("ltim"), "*ltim= 1384") == "1384"
+    assert parser._parse_response(BenQCommand("bri"), "*bri= 51") == "51"
+    assert parser._parse_response(BenQCommand("pow"), "*POW=ON#") == "on"
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert len(messages) == 2
+    assert "*ltim= 1383" in messages[0]
+    assert "*bri= 51" in messages[1]
 
 
 @pytest.mark.parametrize(
