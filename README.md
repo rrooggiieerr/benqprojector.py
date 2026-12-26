@@ -20,13 +20,6 @@ to network bridges such as [esp-link](https://github.com/jeelabs/esp-link).
 * Detect projector capabilities
 * Uses asynchronous IO
 
-### Picture modes
-
-`picture_mode` is the current mode, which can differ from the selectable `picture_modes`.
-For example, the TK800M reports `hdr10` during HDR10 playback. Display modes listed in
-`read_only_picture_modes` as status, not as choices to send to the projector. This list is
-`None` when the model has no configured read-only modes.
-
 ## Protocol
 
 BenQ projectors and flat panels with a serial port can support one of three protocols. This library

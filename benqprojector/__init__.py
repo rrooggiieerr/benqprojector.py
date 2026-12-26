@@ -102,7 +102,6 @@ class BenQProjector(ABC):
     video_sources: list[str] | None = None
     audio_sources: list[str] | None = None
     picture_modes: list[str] | None = None
-    read_only_picture_modes: list[str] | None = None
     color_temperatures: list[str] | None = None
     aspect_ratios: list[str] | None = None
     projector_positions: list[str] | None = None
@@ -308,7 +307,6 @@ class BenQProjector(ABC):
         self.video_sources = await self.get_config("video_sources")
         self.audio_sources = await self.get_config("audio_sources")
         self.picture_modes = await self.get_config("picture_modes")
-        self.read_only_picture_modes = await self.get_config("read_only_picture_modes")
         self.color_temperatures = await self.get_config("color_temperatures")
         self.aspect_ratios = await self.get_config("aspect_ratios")
         self.projector_positions = await self.get_config("projector_positions")

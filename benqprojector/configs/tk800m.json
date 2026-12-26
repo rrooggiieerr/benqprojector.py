@@ -74,16 +74,14 @@
 		"user1",
 		"user2",
 		"isfday",
-		"isfnight"
+		"isfnight",
+		"hdr10"
 	],
 	"projector_positions": [
 		"ft",
 		"re",
 		"rc",
 		"fc"
-	],
-	"read_only_picture_modes": [
-		"hdr10"
 	],
 	"video_sources": [
 		"hdmi",

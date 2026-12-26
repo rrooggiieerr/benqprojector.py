@@ -69,15 +69,13 @@ async def test_power(projector: BenQProjectorSerial) -> None:
 
 @pytest.mark.simulated_projector(values={"appmod": "HDR10"})
 async def test_hdr10_picture_mode(projector: BenQProjectorSerial) -> None:
-    """The TK800M reports HDR10 without offering it as a selectable picture mode."""
+    """The TK800M reports HDR10 as a known picture mode during HDR10 playback."""
     assert await projector.connect()
     await projector.update()
 
     assert projector.picture_mode == "hdr10"
-    assert projector.read_only_picture_modes is not None
-    assert projector.picture_mode in projector.read_only_picture_modes
     assert projector.picture_modes is not None
-    assert projector.picture_mode not in projector.picture_modes
+    assert projector.picture_mode in projector.picture_modes
 
 
 async def test_needs_prompt(
