@@ -10,10 +10,16 @@ Seen through an ESPHome serial proxy in benqprojector issue #77, with \\r*pow=?#
     Response: *pow=?#
     Response:
     Response: *Illegal format#
+
+Captured during HDR10 playback on a TK800M:
+
+    *appmod=?#  ->  *APPMOD=HDR10#
 """
 
 from itertools import pairwise
 from typing import Any
+
+import pytest
 
 from benqprojector import BenQProjectorSerial
 from benqprojector.benqexamine import BenQProjectorExamine
@@ -59,6 +65,17 @@ async def test_power(projector: BenQProjectorSerial) -> None:
     assert await projector.connect()
 
     assert await projector.send_command("pow") == "on"
+
+
+@pytest.mark.simulated_projector(values={"appmod": "HDR10"})
+async def test_hdr10_picture_mode(projector: BenQProjectorSerial) -> None:
+    """The TK800M reports HDR10 as a known picture mode during HDR10 playback."""
+    assert await projector.connect()
+    await projector.update()
+
+    assert projector.picture_mode == "hdr10"
+    assert projector.picture_modes is not None
+    assert projector.picture_mode in projector.picture_modes
 
 
 async def test_needs_prompt(
