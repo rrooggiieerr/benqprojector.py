@@ -7,6 +7,8 @@ Created on 27 Nov 2022
 @author: Rogier van Staveren
 """
 
+import logging
+
 import pytest
 
 from benqprojector import (
@@ -155,6 +157,39 @@ def test_parse_response(
     """The value is read from the response."""
     response = parser._parse_response(command, raw_response, lowercase)
     assert response == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "reply", "expected"),
+    [
+        ("led", "*LED==ON#", "on"),  # W4000i, library PR #85
+        ("sour", "*SOUR===HDMI#", "hdmi"),
+        ("modelname", "*MODELNAME=A=B#", "a=b"),
+    ],
+)
+def test_response_equals_signs(
+    parser: BenQProjectorSerial,
+    command: str,
+    reply: str,
+    expected: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Only the leading equals signs are separators, even on repeated polls."""
+    caplog.set_level(logging.WARNING)
+    for _ in range(2):
+        assert parser._parse_response(BenQCommand(command), reply) == expected
+    assert not caplog.records
+
+
+def test_missing_delimiters(
+    parser: BenQProjectorSerial, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A reply without its framing characters still produces a warning."""
+    caplog.set_level(logging.WARNING)
+    assert (
+        parser._parse_response(BenQCommand("directpower"), "DIRECTPOWER=OFF") == "off"
+    )
+    assert "DIRECTPOWER=OFF" in caplog.text
 
 
 @pytest.mark.parametrize(
