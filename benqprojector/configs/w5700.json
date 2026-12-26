@@ -1,0 +1,104 @@
+{
+	"commands": [
+		"3d",
+		"amxdd",
+		"appmod",
+		"asp",
+		"ballastfwversion",
+		"bc",
+		"bgain",
+		"blank",
+		"boffset",
+		"bri",
+		"color",
+		"con",
+		"ct",
+		"directpower",
+		"down",
+		"enter",
+		"formatfwversion",
+		"gain",
+		"gamma",
+		"ggain",
+		"goffset",
+		"hdrbri",
+		"highaltitude",
+		"hue",
+		"lampm",
+		"lanfwversion",
+		"left",
+		"ltim",
+		"macaddr",
+		"mcufwversion",
+		"menu",
+		"menuposition",
+		"modelname",
+		"pow",
+		"pp",
+		"primcr",
+		"rgain",
+		"right",
+		"roffset",
+		"saturation",
+		"scalerfwversion",
+		"sharp",
+		"sour",
+		"sourmenu",
+		"standbynet",
+		"sysfwversion",
+		"tint",
+		"up",
+		"vkeystone"
+	],
+	"3d_modes": [
+		"off",
+		"auto",
+		"tb",
+		"fp",
+		"sbs"
+	],
+	"aspect_ratios": [
+		"4:3",
+		"16:9",
+		"auto"
+	],
+	"audio_sources": [],
+	"color_temperatures": [
+		"warm",
+		"normal",
+		"cool",
+		"native"
+	],
+	"lamp_modes": [
+		"lnor",
+		"eco",
+		"seco"
+	],
+	"menu_positions": [
+		"center",
+		"tl",
+		"tr",
+		"br",
+		"bl"
+	],
+	"picture_modes": [
+		"bright",
+		"vivid",
+		"cine",
+		"user1",
+		"dci-p3"
+	],
+	"poweroff_time": 110,
+	"poweron_time": 40,
+	"projector_positions": [
+		"ft",
+		"re",
+		"rc",
+		"fc"
+	],
+	"video_sources": [
+		"hdmi",
+		"hdmi2",
+		"usbreader"
+	]
+}

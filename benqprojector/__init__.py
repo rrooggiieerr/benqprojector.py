@@ -247,7 +247,13 @@ class BenQProjector(ABC):
 
         power = None
         try:
-            power = await self._send_command(BenQCommand(CMD_POWER))
+            try:
+                power = await self._send_command(BenQCommand(CMD_POWER))
+            except BenQResponseTimeoutError:
+                if self._has_prompt:
+                    raise
+                # The W5700 ignores the command after the empty line of the prompt detection
+                power = await self._send_command(BenQCommand(CMD_POWER))
             if power is None:
                 logger.error("Failed to retrieve projector power state.")
         except BenQBlockedItemError:
@@ -410,6 +416,13 @@ class BenQProjector(ABC):
         if not await self.update_power():
             if self.power_status == self.POWERSTATUS_UNKNOWN:
                 self._forward_if_changed(CMD_POWER, self.power_status)
+                # A dead connection can look open without giving an error, for instance when a
+                # serial to network bridge lost its power, so continue with a new one
+                if not self.busy():
+                    # A command can already be waiting to use the connection
+                    async with self._connection_lock:
+                        await self._disconnect()
+                        await self._connect()
             return
 
         if (
@@ -941,6 +954,11 @@ class BenQProjector(ABC):
         if response == "on":
             if self._is_transitioning(self.POWERSTATUS_POWERINGON, self._poweron_time):
                 logger.debug("Projector still powering on")
+            elif self._is_transitioning(
+                self.POWERSTATUS_POWERINGOFF, self._poweroff_time
+            ):
+                # Some projectors still answer on for some time after they're turned off
+                logger.debug("Projector still powering off")
             else:
                 self.power_status = self.POWERSTATUS_ON
                 self._power_timestamp = None
