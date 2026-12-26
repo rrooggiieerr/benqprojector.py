@@ -16,6 +16,9 @@
 		"directpower",
 		"down",
 		"enter",
+		"fan1",
+		"fan2",
+		"fan3",
 		"fleshtone",
 		"formatfwversion",
 		"gain",
@@ -29,6 +32,7 @@
 		"lampcustom",
 		"lampm",
 		"lanfwversion",
+		"led",
 		"left",
 		"ltim",
 		"macaddr",
@@ -45,6 +49,7 @@
 		"right",
 		"roffset",
 		"rstcurpicsetting",
+		"saturation",
 		"scalerfwversion",
 		"sharp",
 		"sour",
@@ -52,6 +57,7 @@
 		"standbynet",
 		"sysfwversion",
 		"tint",
+		"tmp1",
 		"up",
 		"vkeystone",
 		"vol"
@@ -100,7 +106,7 @@
 		"threed",
 		"hdr+",
 		"hlg",
-		"hdr+"
+		"hdr10"
 	],
 	"poweroff_time": 14,
 	"poweron_time": 14,

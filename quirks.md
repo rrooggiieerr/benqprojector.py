@@ -33,6 +33,8 @@ The line endings differ between models, for this reason a response line ends wit
 
 Some models don't follow the `*<key>=<value>#` response format for all commands or the format differs if the projector is on versus off. For instance the **W1110** returns `DIRECTPOWER=OFF#` instead of `*DIRECTPOWER=OFF#` when the projector is off but the expected `*DIRECTPOWER=ON#` if the projector is on.
 
+The **W4000i** (HT4550i) returns an extra equals sign in `*LED==ON#` ([ha#81](https://github.com/rrooggiieerr/homeassistant-benqprojector/pull/81)).
+
 The **W1100** `ltim`, `bri`, `con`, `color` and `sharp` command response does include spaces and does not end with `#`. `*LTIM= 1383` returns instead of the expected `*LTIM=1383#` ([lib#5](https://github.com/rrooggiieerr/benqprojector.py/issues/5)).
 
 The error responses are not written the same way either, `*Unsupported item#`, `*Unsupported Item#` on the **W4100i** ([ha#64](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/64)) and `*Unsupporteditem#` on the **W2700** ([ha#67](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/67)).

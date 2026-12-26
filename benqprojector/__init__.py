@@ -46,8 +46,8 @@ logger = logging.getLogger(__name__)
 
 BAUD_RATES = [2400, 4800, 9600, 14400, 19200, 38400, 57600, 115200]
 
-RESPONSE_RE_STRICT = re.compile(r"^\*([^=]*)=([^#]*)#$")
-RESPONSE_RE_LOOSE = re.compile(r"^\*?([^=]*)=([^#]*)#?$")
+RESPONSE_RE_STRICT = re.compile(r"^\*([^=]*)=([^=#]*)#$")
+RESPONSE_RE_LOOSE = re.compile(r"^\*?([^=]*)=+([^#]*)#?$")
 RESPONSE_RE_STATE_ONLY = re.compile(r"^\*?()([^#]*?)#?$")
 
 WHITESPACE = string.whitespace + "\x00"
@@ -432,6 +432,8 @@ class BenQProjector(ABC):
             and self.values.get(CMD_POWER) != self.POWERSTATUS_ON
         ):
             self._unsupported_queries.clear()
+            # Report fresh readings even if they match the previous session.
+            self.values.clear()
 
         self._forward_if_changed(CMD_POWER, self.power_status)
 
@@ -459,8 +461,20 @@ class BenQProjector(ABC):
         for command in commands:
             if command in self._unsupported_queries:
                 continue
+            # Read each firmware version once per power cycle.
+            if command.endswith("fwversion") and command in self.values:
+                continue
             data = await self.send_command(command)
-            if data is not None:
+            if data is None:
+                continue
+            if command == "tmp1":
+                # The W4000i reading is assumed to be in tenths of a degree Celsius.
+                try:
+                    temperature = int(data) / 10
+                except ValueError:
+                    continue
+                self._forward_if_changed(command, temperature)
+            else:
                 self._forward_if_changed(command, data)
 
     async def _read_coroutine(self) -> None:
