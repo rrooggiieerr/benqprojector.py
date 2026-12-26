@@ -172,6 +172,8 @@ class BenQProjector(ABC):
         # Commands of which the projector doesn't support reading the value, they are not polled
         # until the projector is turned on again
         self._unsupported_queries: set[str] = set()
+        # Commands of which a response that doesn't match strict validation is logged
+        self._not_strict_commands: set[str | None] = set()
         self.projector_config_all = {}
 
     def busy(self) -> bool:
@@ -828,15 +830,15 @@ class BenQProjector(ABC):
         else:
             matches = RESPONSE_RE_STRICT.match(response)
             if not matches:
-                matches = RESPONSE_RE_LOOSE.match(response)
-                # Extra equals signs in a framed reply like *LED==ON# are normal.
-                if not matches or not (
-                    response.startswith("*") and response.endswith("#")
-                ):
+                # Log this once per command, polling would repeat it all the time
+                if command.command not in self._not_strict_commands:
+                    self._not_strict_commands.add(command.command)
                     logger.warning(
                         "Response does not match strict response validation: %s",
                         response,
                     )
+                # Continue using loose response validation
+                matches = RESPONSE_RE_LOOSE.match(response)
 
             if matches and matches.group(1).lower() != command.command:
                 raise BenQInvallidResponseError(command, response)

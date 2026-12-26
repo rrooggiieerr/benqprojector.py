@@ -159,6 +159,23 @@ def test_parse_response(
     assert response == expected
 
 
+def test_not_strict_response_logged_once(
+    parser: BenQProjectorSerial, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A response in a different format is logged once for every command."""
+    caplog.set_level(logging.WARNING)
+
+    assert parser._parse_response(BenQCommand("ltim"), "*ltim= 1383") == "1383"
+    assert parser._parse_response(BenQCommand("ltim"), "*ltim= 1384") == "1384"
+    assert parser._parse_response(BenQCommand("bri"), "*bri= 51") == "51"
+    assert parser._parse_response(BenQCommand("pow"), "*POW=ON#") == "on"
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert len(messages) == 2
+    assert "*ltim= 1383" in messages[0]
+    assert "*bri= 51" in messages[1]
+
+
 @pytest.mark.parametrize(
     ("command", "reply", "expected"),
     [
@@ -178,18 +195,8 @@ def test_response_equals_signs(
     caplog.set_level(logging.WARNING)
     for _ in range(2):
         assert parser._parse_response(BenQCommand(command), reply) == expected
-    assert not caplog.records
-
-
-def test_missing_delimiters(
-    parser: BenQProjectorSerial, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A reply without its framing characters still produces a warning."""
-    caplog.set_level(logging.WARNING)
-    assert (
-        parser._parse_response(BenQCommand("directpower"), "DIRECTPOWER=OFF") == "off"
-    )
-    assert "DIRECTPOWER=OFF" in caplog.text
+    assert len(caplog.records) == 1
+    assert reply in caplog.records[0].getMessage()
 
 
 @pytest.mark.parametrize(
