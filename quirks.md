@@ -8,6 +8,8 @@ Connections using the serial port use a command prompt `>` while connections usi
 
 Not all projectors send the prompt the same way. The **W2700** only answers an empty line with the prompt in standby ([ha#67](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/67)), the **W700** sends a null byte after it, `>\x00` ([lib#26](https://github.com/rrooggiieerr/benqprojector.py/issues/26)).
 
+The **W5700** also only answers an empty line with the prompt in standby. When it's on, it ignores the command after an empty line that was sent separately. Commands sent as specified, `<CR>*pow=?#<CR>`, always work ([lib#58](https://github.com/rrooggiieerr/benqprojector.py/pull/58)).
+
 The **TK800M** answers `*Illegal format#` when the empty line and the command arrive together, as specified, `<CR>*pow=?#<CR>`. It accepts the command when it's sent after the prompt the projector answers the empty line with ([lib#77](https://github.com/rrooggiieerr/benqprojector.py/issues/77)).
 
 ## Command echo
@@ -53,7 +55,7 @@ In standby some projectors block commands which work when on, the **W4100i** eve
 
 ## Power
 
-Switching takes time and isn't always reported right away. The **W2700** still reports `*POW=ON#` for a while after `*pow=off#` ([ha#67](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/67)), the **W4100i** needs `*pow=off#` twice, as the projector asks for a confirmation ([ha#64](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/64)).
+Switching takes time and isn't always reported right away. The **W2700** still reports `*POW=ON#` for a while after `*pow=off#` ([ha#67](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/67)), as does the **W5700**, for about 13 seconds. After that it's silent for 85 to 100 seconds while cooling down, and for about 33 seconds while warming up ([lib#58](https://github.com/rrooggiieerr/benqprojector.py/pull/58)). The **W4100i** needs `*pow=off#` twice, as the projector asks for a confirmation ([ha#64](https://github.com/rrooggiieerr/homeassistant-benqprojector/issues/64)).
 
 ## Miscellaneous
 

@@ -247,7 +247,13 @@ class BenQProjector(ABC):
 
         power = None
         try:
-            power = await self._send_command(BenQCommand(CMD_POWER))
+            try:
+                power = await self._send_command(BenQCommand(CMD_POWER))
+            except BenQResponseTimeoutError:
+                if self._has_prompt:
+                    raise
+                # The W5700 ignores the command after the empty line of the prompt detection
+                power = await self._send_command(BenQCommand(CMD_POWER))
             if power is None:
                 logger.error("Failed to retrieve projector power state.")
         except BenQBlockedItemError:
@@ -930,6 +936,11 @@ class BenQProjector(ABC):
         if response == "on":
             if self._is_transitioning(self.POWERSTATUS_POWERINGON, self._poweron_time):
                 logger.debug("Projector still powering on")
+            elif self._is_transitioning(
+                self.POWERSTATUS_POWERINGOFF, self._poweroff_time
+            ):
+                # Some projectors still answer on for some time after they're turned off
+                logger.debug("Projector still powering off")
             else:
                 self.power_status = self.POWERSTATUS_ON
                 self._power_timestamp = None
